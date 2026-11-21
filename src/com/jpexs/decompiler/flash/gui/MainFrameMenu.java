@@ -57,6 +57,7 @@ import com.jpexs.helpers.Helper;
 import com.jpexs.helpers.utf8.Utf8Helper;
 import com.sun.jna.Platform;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.KeyEventDispatcher;
@@ -91,6 +92,7 @@ import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
 import javax.swing.ListSelectionModel;
+import javax.swing.text.JTextComponent;
 
 /**
  * @author JPEXS
@@ -1450,7 +1452,7 @@ public abstract class MainFrameMenu implements MenuBuilder {
         if (!supportsAppMenu()) {
             addMenuItem("/file/history", translate("menu.history"), "undo16", null, 0, null, false, null, false);
             addMenuItem(historyPath(false), translate("menu.history.undo"), "undo16",
-                    e -> mainFrame.getPanel().replayEdit(false), PRIORITY_MEDIUM, null, true, null, false);
+                    e -> mainFrame.getPanel().replayEdit(false), PRIORITY_MEDIUM, null, true, new HotKey("CTRL+Z"), false);
             addMenuItem(historyPath(true), translate("menu.history.redo"), "redo16",
                     e -> mainFrame.getPanel().replayEdit(true), PRIORITY_MEDIUM, null, true, null, false);
             addSeparator("/file/history");
@@ -2115,6 +2117,9 @@ public abstract class MainFrameMenu implements MenuBuilder {
             for (String path : menuHotkeys.keySet()) {
                 HotKey mk = menuHotkeys.get(path);
                 if (ek.equals(mk)) {
+                    if (historyPath(false).equals(path) && isTextInput(e.getComponent())) {
+                        continue;
+                    }
                     if (menuActions.containsKey(path)) {
                         menuActions.get(path).actionPerformed(null);
                         return true;
@@ -2135,6 +2140,12 @@ public abstract class MainFrameMenu implements MenuBuilder {
                 }
             } else if (e.isControlDown() && !e.isShiftDown()) { //CTRL
                 switch (code) {
+                    case KeyEvent.VK_Z:
+                        if (!isTextInput(e.getComponent())) {
+                            mainFrame.getPanel().replayEdit(false);
+                            return true;
+                        }
+                        break;
                     case KeyEvent.VK_UP:
                         return previousTag(null);
                     case KeyEvent.VK_DOWN:
@@ -2143,6 +2154,16 @@ public abstract class MainFrameMenu implements MenuBuilder {
             }
         }
 
+        return false;
+    }
+
+    private static boolean isTextInput(Component component) {
+        while (component != null) {
+            if (component instanceof JTextComponent) {
+                return true;
+            }
+            component = component.getParent();
+        }
         return false;
     }
 
