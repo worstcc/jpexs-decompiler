@@ -259,6 +259,11 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
     private Matrix transform;
     private AffineTransform transformUpdated;
 
+    private PointPickListener bspPointPickListener;
+    private String bspPickStatus;
+    private Point2D bspPreviewPointA;
+    private boolean bspPreviewSnap;
+
     private final double LQ_FACTOR = 2;
 
     private static final int TOLERANCE_SCALESHEAR = 8;
@@ -537,6 +542,16 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         default boolean isPending() {
             return false;
         }
+    }
+
+    /**
+     * Receives points picked in the preview for the BSP line editor.
+     */
+    public interface PointPickListener {
+
+        void pointPicked(Point2D point, boolean shiftDown);
+
+        void cancelled();
     }
 
     private Predicate<Point2D> selectionMoveHitTest;
@@ -2316,6 +2331,9 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
     private void setFreeTransformDepths(List<Integer> depths) {
         selectedDepths = new ArrayList<>(depths);
         removeUnavailableDepths(selectedDepths);
+        if (selectedDepths.isEmpty()) {
+            cancelBspPointPicking();
+        }
         doFreeTransform = !selectedDepths.isEmpty();
         hilightedEdge = null;
         setHilightedFillInternal(null);
@@ -3027,6 +3045,11 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
                 @Override
                 public void keyPressed(KeyEvent e) {
+                    if (e.getKeyCode() == KeyEvent.VK_ESCAPE && bspPointPickListener != null) {
+                        cancelBspPointPicking();
+                        e.consume();
+                        return;
+                    }
                     if (e.getKeyCode() == KeyEvent.VK_ESCAPE && scalingGridDragLine >= 0) {
                         cancelScalingGridDrag();
                         suppressPointClick = true;
@@ -3146,6 +3169,19 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
             MouseInputAdapter mouseInputAdapter = new MouseInputAdapter() {
                 @Override
                 public void mouseClicked(MouseEvent e) {
+                    if (bspPointPickListener != null) {
+                        e.consume();
+                        synchronized (ImagePanel.this) {
+                            lastMouseEvent = e;
+                        }
+                        if (SwingUtilities.isLeftMouseButton(e)) {
+                            PointPickListener listener = bspPointPickListener;
+                            if (listener != null) {
+                                listener.pointPicked(toTransformPoint(e.getPoint()), e.isShiftDown());
+                            }
+                        }
+                        return;
+                    }
                     if (suppressPointClick) {
                         suppressPointClick = false;
                         e.consume();
@@ -3352,6 +3388,10 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
                 @Override
                 public void mousePressed(MouseEvent e) {
+                    if (bspPointPickListener != null) {
+                        e.consume();
+                        return;
+                    }
                     suppressPointClick = false;
                     if (startScalingGridDrag(e)) {
                         requestFocusInWindow();
@@ -3608,6 +3648,10 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
                 @Override
                 public void mouseReleased(MouseEvent e) {
+                    if (bspPointPickListener != null) {
+                        e.consume();
+                        return;
+                    }
                     if (scalingGridDragLine >= 0 && SwingUtilities.isLeftMouseButton(e)) {
                         dragScalingGrid(e.getPoint());
                         CharacterTag character = scalingGridDragCharacter;
@@ -3834,6 +3878,10 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
                 @Override
                 public void mouseDragged(MouseEvent e) {
+                    if (bspPointPickListener != null) {
+                        e.consume();
+                        return;
+                    }
                     if (scalingGridDragLine >= 0) {
                         dragScalingGrid(e.getPoint());
                         e.consume();
@@ -4911,6 +4959,10 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
                 @Override
                 public void mouseMoved(MouseEvent e) {
+                    if (bspPointPickListener != null) {
+                        setCursor(Cursor.getPredefinedCursor(Cursor.CROSSHAIR_CURSOR));
+                        return;
+                    }
                     Cursor scalingCursor = getScalingGridCursor(e.getPoint());
                     if (scalingCursor != null && !e.isAltDown()) {
                         setCursor(scalingCursor);
@@ -5452,6 +5504,21 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
             }
             paintGradientTransform(g2d);
 
+            if (bspPointPickListener != null && bspPreviewPointA != null && lastMouseEvent != null) {
+                Point2D previewA = getTimelinedToPanelTransform().transform(bspPreviewPointA, null);
+                int previewBX = lastMouseEvent.getX();
+                int previewBY = lastMouseEvent.getY();
+                if (lastMouseEvent.isShiftDown() && bspPreviewSnap) {
+                    Point2D snapped = BspLineSupport.snapTo45Degrees(bspPreviewPointA, toTimelinedPoint(lastMouseEvent.getPoint()));
+                    Point2D snappedPanel = getTimelinedToPanelTransform().transform(snapped, null);
+                    previewBX = (int) Math.round(snappedPanel.getX());
+                    previewBY = (int) Math.round(snappedPanel.getY());
+                }
+                g2d.setColor(Color.GREEN);
+                g2d.drawLine((int) Math.round(previewA.getX()), (int) Math.round(previewA.getY()),
+                        previewBX, previewBY);
+            }
+
             Shape reshapeOutline = shapeReshapeGesture == null ? null : shapeReshapeGesture.getOutline();
             if (reshapeOutline != null && timelined != null) {
                 AffineTransform transform = getTimelinedToPanelTransform();
@@ -5524,6 +5591,69 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
     @Override
     public synchronized void removeMouseMotionListener(MouseMotionListener l) {
         iconPanel.removeMouseMotionListener(l);
+    }
+
+    public void startBspPointPicking(PointPickListener listener, String initialStatus) {
+        bspPointPickListener = listener;
+        bspPickStatus = initialStatus;
+        bspPreviewPointA = null;
+        bspPreviewSnap = false;
+        iconPanel.setCursor(Cursor.getPredefinedCursor(Cursor.CROSSHAIR_CURSOR));
+        debugLabel.setText(initialStatus);
+        iconPanel.requestFocusInWindow();
+    }
+
+    public void setBspPickStatus(String status) {
+        bspPickStatus = status;
+        if (bspPointPickListener != null) {
+            debugLabel.setText(status);
+        }
+    }
+
+    public void setBspPreviewPoint(Point2D point, boolean snap) {
+        bspPreviewPointA = point;
+        bspPreviewSnap = snap;
+        iconPanel.repaint();
+    }
+
+    public synchronized void stopBspPointPicking() {
+        if (bspPointPickListener == null) {
+            return;
+        }
+        bspPointPickListener = null;
+        bspPickStatus = null;
+        bspPreviewPointA = null;
+        bspPreviewSnap = false;
+        iconPanel.setCursor(defaultCursor);
+        hideMouseSelection();
+    }
+
+    public void cancelBspPointPicking() {
+        PointPickListener listener = bspPointPickListener;
+        stopBspPointPicking();
+        if (listener != null) {
+            listener.cancelled();
+        }
+    }
+
+    /**
+     * Rebuilds the current timeline after a tag property was changed directly.
+     */
+    public synchronized void notifyTimelineChanged() {
+        if (timelined == null) {
+            return;
+        }
+        timelined.resetTimeline();
+        displayObjectCache.clear();
+        redraw();
+        Rectangle2D newBounds = getTransformBounds();
+        if (newBounds != null) {
+            bounds = newBounds;
+            if (registrationPoint == null) {
+                registrationPoint = new Point2D.Double(newBounds.getCenterX(), newBounds.getCenterY());
+            }
+            fireBoundsChange(newBounds, registrationPoint, registrationPointPosition);
+        }
     }
 
     private void updatePos(Timelined timelined, MouseEvent lastMouseEvent, Timer thisTimer) {
@@ -5681,6 +5811,9 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                 MouseEvent converted = convertMouseEvent(e, iconPanel);
                 for (MouseListener l : iconPanel.mouseListeners) {
                     l.mouseClicked(converted);
+                    if (converted.isConsumed()) {
+                        break;
+                    }
                 }
                 if (rectangleSelectionListener != null && !converted.isConsumed()
                         && SwingUtilities.isLeftMouseButton(converted) && !converted.isAltDown()) {
@@ -5709,7 +5842,11 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                     return;
                 }
                 for (MouseMotionListener l : iconPanel.mouseMotionListeners) {
-                    l.mouseDragged(convertMouseEvent(e, iconPanel));
+                    MouseEvent converted = convertMouseEvent(e, iconPanel);
+                    l.mouseDragged(converted);
+                    if (converted.isConsumed()) {
+                        break;
+                    }
                 }
             }
 
@@ -5720,7 +5857,11 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                     return;
                 }
                 for (MouseListener l : iconPanel.mouseListeners) {
-                    l.mouseEntered(convertMouseEvent(e, iconPanel));
+                    MouseEvent converted = convertMouseEvent(e, iconPanel);
+                    l.mouseEntered(converted);
+                    if (converted.isConsumed()) {
+                        break;
+                    }
                 }
             }
 
@@ -5735,7 +5876,11 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                     return;
                 }
                 for (MouseListener l : iconPanel.mouseListeners) {
-                    l.mouseExited(convertMouseEvent(e, iconPanel));
+                    MouseEvent converted = convertMouseEvent(e, iconPanel);
+                    l.mouseExited(converted);
+                    if (converted.isConsumed()) {
+                        break;
+                    }
                 }
             }
 
@@ -5750,7 +5895,11 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                     return;
                 }
                 for (MouseMotionListener l : iconPanel.mouseMotionListeners) {
-                    l.mouseMoved(convertMouseEvent(e, iconPanel));
+                    MouseEvent converted = convertMouseEvent(e, iconPanel);
+                    l.mouseMoved(converted);
+                    if (converted.isConsumed()) {
+                        break;
+                    }
                 }
             }
 
@@ -5771,14 +5920,17 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                     iconPanel.setCursor(guideXCursor);
                 } else if (c == iconPanel) {
                     for (MouseListener l : iconPanel.mouseListeners) {
-                        l.mousePressed(convertMouseEvent(e, iconPanel));
+                        MouseEvent converted = convertMouseEvent(e, iconPanel);
+                        l.mousePressed(converted);
+                        if (converted.isConsumed()) {
+                            break;
+                        }
                     }
                 }
             }
 
             @Override
             public void mouseReleased(MouseEvent e) {
-
                 Component c = SwingUtilities.getDeepestComponentAt(ImagePanel.this, e.getX(), e.getY());
 
                 if (c == iconPanel) {
@@ -5808,7 +5960,11 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                     return;
                 }
                 for (MouseListener l : iconPanel.mouseListeners) {
-                    l.mouseReleased(convertMouseEvent(e, iconPanel));
+                    MouseEvent converted = convertMouseEvent(e, iconPanel);
+                    l.mouseReleased(converted);
+                    if (converted.isConsumed()) {
+                        break;
+                    }
                 }
             }
 
@@ -6580,6 +6736,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
     public void setTimelined(final Timelined drawable, final SWF swf, int frame, boolean showObjectsUnderCursor, boolean autoPlay, boolean frozen, boolean alwaysDisplay, boolean muted, boolean mutable, boolean allowZoom, boolean frozenButtons, boolean canHaveRuler) {
         cancelScalingGridDrag();
+        cancelBspPointPicking();
         Stage stage = new Stage(drawable) {
             @Override
             public void callFrame(int frame) {
@@ -7911,6 +8068,10 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         if (display) {
 
             StringBuilder ret = new StringBuilder();
+
+            if (bspPointPickListener != null && bspPickStatus != null && !bspPickStatus.isEmpty()) {
+                ret.append("(").append(bspPickStatus).append(")");
+            }
 
             if (cursorPosition != null && autoPlayed) {
                 ret.append(" [").append(formatDouble(cursorPosition.getX())).append(";").append(formatDouble(cursorPosition.getY())).append("]");

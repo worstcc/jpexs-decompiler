@@ -16,8 +16,16 @@
  */
 package com.jpexs.decompiler.flash.gui;
 
+import com.jpexs.decompiler.flash.SWF;
 import com.jpexs.decompiler.flash.configuration.Configuration;
 import com.jpexs.decompiler.flash.exporters.commonshape.Matrix;
+import com.jpexs.decompiler.flash.tags.DefineSpriteTag;
+import com.jpexs.decompiler.flash.tags.Tag;
+import com.jpexs.decompiler.flash.tags.base.CharacterTag;
+import com.jpexs.decompiler.flash.tags.base.PlaceObjectTypeTag;
+import com.jpexs.decompiler.flash.timeline.DepthState;
+import com.jpexs.decompiler.flash.timeline.Frame;
+import com.jpexs.decompiler.flash.timeline.Timelined;
 import com.jpexs.helpers.Reference;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
@@ -111,6 +119,23 @@ public class TransformPanel extends JPanel {
     private JButton loadClipboardButton;
     private JButton applyClipboardButton;
 
+    private JToggleButton bspPointsButton;
+    private JButton bspSetPointAButton;
+    private JButton bspSetPointBButton;
+    private JLabel bspWaypointIdLabel;
+    private JPanel bspCard;
+    private final List<JButton> bspPointClipboardButtons = new ArrayList<>();
+    private JComboBox<BspLineSupport.BspType> bspTypeComboBox;
+    private JTextField bspPoint1XTextField = new JTextField(formatDouble(0), NUMBER_COLS);
+    private JTextField bspPoint1YTextField = new JTextField(formatDouble(0), NUMBER_COLS);
+    private JTextField bspPoint2XTextField = new JTextField(formatDouble(0), NUMBER_COLS);
+    private JTextField bspPoint2YTextField = new JTextField(formatDouble(0), NUMBER_COLS);
+    private PlaceObjectTypeTag bspPlaceTag;
+    private int bspCharacterId = -1;
+    private Point2D bspPointA;
+    private boolean bspPicking;
+    private boolean bspUpdating;
+
     private static final String doublePatternString = "[-+]?([0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?|[0-9]+)";
     private static final String unitPatternString = "PX|TWIP|PERCENT|TURN|DEG|RAD|GRAD";
     private static final Pattern matrixPattern = Pattern.compile("^MATRIX\\[(?<scaleX>" + doublePatternString + "),(?<rotateSkew0>" + doublePatternString + "),(?<rotateSkew1>" + doublePatternString + "),(?<scaleY>" + doublePatternString + "),(?<translateX>" + doublePatternString + "),(?<translateY>" + doublePatternString + ")(,combine:(?<combine>true|false))?\\]$");
@@ -118,6 +143,7 @@ public class TransformPanel extends JPanel {
     private static final Pattern rotatePattern = Pattern.compile("^ROTATE\\[angle:(?<angle>" + doublePatternString + "),unit:(?<unit>" + unitPatternString + "),clockwise:(?<clockwise>true|false)\\]$");
     private static final Pattern scalePattern = Pattern.compile("^SCALE\\[width:(?<width>" + doublePatternString + "),height:(?<height>" + doublePatternString + "),unit:(?<unit>" + unitPatternString + ")\\]");
     private static final Pattern skewPattern = Pattern.compile("^SKEW\\[x:(?<x>" + doublePatternString + "),y:(?<y>" + doublePatternString + "),unit:(?<unit>" + unitPatternString + ")\\]$");
+    private static final Pattern bspPointPattern = Pattern.compile(doublePatternString);
 
     private ImagePanel imagePanel;
 
@@ -467,6 +493,97 @@ public class TransformPanel extends JPanel {
 
         add(makeCard("clipboard", "clipboard16", clipboardPanel));
 
+        JPanel bspPanel = new JPanel();
+        bspPanel.setLayout(new BoxLayout(bspPanel, BoxLayout.Y_AXIS));
+        bspTypeComboBox = new JComboBox<>();
+        bspTypeComboBox.addActionListener(this::bspTypeActionPerformed);
+        bspPointsButton = new JToggleButton(AppStrings.translate("transform.bsp.points"));
+        bspPointsButton.addActionListener(this::bspPointsActionPerformed);
+        bspPointsButton.setEnabled(false);
+        bspTypeComboBox.setEnabled(false);
+        bspSetPointAButton = new JButton(AppStrings.translate("transform.bsp.set.a"));
+        bspSetPointAButton.addActionListener(e -> startBspSinglePointPick(1));
+        bspSetPointAButton.setEnabled(false);
+        bspSetPointBButton = new JButton(AppStrings.translate("transform.bsp.set.b"));
+        bspSetPointBButton.addActionListener(e -> startBspSinglePointPick(2));
+        bspSetPointBButton.setEnabled(false);
+        bspWaypointIdLabel = new JLabel();
+
+        JButton bspPoint1CopyButton = new JButton(View.getIcon("copy16"));
+        bspPoint1CopyButton.setToolTipText(AppStrings.translate("transform.bsp.copy.point").replace("%point%", "1"));
+        bspPoint1CopyButton.addActionListener(e -> copyBspPoint(1));
+        JButton bspPoint1PasteButton = new JButton(View.getIcon("paste16"));
+        bspPoint1PasteButton.setToolTipText(AppStrings.translate("transform.bsp.paste.point").replace("%point%", "1"));
+        bspPoint1PasteButton.addActionListener(e -> pasteBspPoint(1));
+        JButton bspPoint2CopyButton = new JButton(View.getIcon("copy16"));
+        bspPoint2CopyButton.setToolTipText(AppStrings.translate("transform.bsp.copy.point").replace("%point%", "2"));
+        bspPoint2CopyButton.addActionListener(e -> copyBspPoint(2));
+        JButton bspPoint2PasteButton = new JButton(View.getIcon("paste16"));
+        bspPoint2PasteButton.setToolTipText(AppStrings.translate("transform.bsp.paste.point").replace("%point%", "2"));
+        bspPoint2PasteButton.addActionListener(e -> pasteBspPoint(2));
+        bspPointClipboardButtons.add(bspPoint1CopyButton);
+        bspPointClipboardButtons.add(bspPoint1PasteButton);
+        bspPointClipboardButtons.add(bspPoint2CopyButton);
+        bspPointClipboardButtons.add(bspPoint2PasteButton);
+        for (JButton button : bspPointClipboardButtons) {
+            button.setEnabled(false);
+        }
+
+        FocusAdapter bspPointFocusListener = new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent e) {
+                applyBspPointFields();
+            }
+        };
+        ActionListener bspPointActionListener = e -> applyBspPointFields();
+        for (JTextField field : new JTextField[]{bspPoint1XTextField, bspPoint1YTextField, bspPoint2XTextField, bspPoint2YTextField}) {
+            field.addFocusListener(bspPointFocusListener);
+            field.addActionListener(bspPointActionListener);
+        }
+
+        int bspFieldWidth = bspPoint1XTextField.getPreferredSize().width;
+        for (JButton button : new JButton[]{bspPoint1CopyButton, bspPoint1PasteButton, bspPoint2CopyButton, bspPoint2PasteButton}) {
+            button.setPreferredSize(new Dimension(bspFieldWidth, button.getPreferredSize().height));
+        }
+
+        JPanel bspSetPointsRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 3, 2));
+        bspSetPointsRow.add(bspPointsButton);
+        bspSetPointsRow.add(bspSetPointAButton);
+        bspSetPointsRow.add(bspSetPointBButton);
+
+        JPanel bspTypeLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 0));
+        bspTypeLeft.add(new JLabel(AppStrings.translate("transform.bsp.type")));
+        bspTypeLeft.add(bspTypeComboBox);
+        JPanel bspTypeRow = new JPanel(new BorderLayout());
+        bspTypeRow.add(bspTypeLeft, BorderLayout.CENTER);
+        bspTypeRow.add(bspWaypointIdLabel, BorderLayout.EAST);
+
+        JPanel bspFieldsRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 3, 2));
+        bspFieldsRow.add(bspPoint1XTextField);
+        bspFieldsRow.add(bspPoint1YTextField);
+        bspFieldsRow.add(bspPoint2XTextField);
+        bspFieldsRow.add(bspPoint2YTextField);
+
+        JPanel bspPointButtonsRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 3, 2));
+        bspPointButtonsRow.add(bspPoint1CopyButton);
+        bspPointButtonsRow.add(bspPoint1PasteButton);
+        bspPointButtonsRow.add(bspPoint2CopyButton);
+        bspPointButtonsRow.add(bspPoint2PasteButton);
+
+        int bspRowWidth = bspSetPointsRow.getPreferredSize().width - 6;
+        int bspTypeRowHeight = Math.max(bspTypeLeft.getPreferredSize().height, bspWaypointIdLabel.getPreferredSize().height);
+        bspTypeRow.setPreferredSize(new Dimension(bspRowWidth, bspTypeRowHeight));
+        bspTypeRow.setMinimumSize(new Dimension(bspRowWidth, bspTypeRowHeight));
+        bspTypeRow.setMaximumSize(new Dimension(bspRowWidth, bspTypeRowHeight));
+
+        for (JPanel row : new JPanel[]{bspSetPointsRow, bspTypeRow, bspFieldsRow, bspPointButtonsRow}) {
+            row.setAlignmentX(Component.CENTER_ALIGNMENT);
+            bspPanel.add(row);
+        }
+        bspCard = makeCard("bsp", null, bspPanel);
+        bspCard.setVisible(false);
+        add(bspCard);
+
         add(Box.createVerticalGlue());
     }
 
@@ -476,6 +593,10 @@ public class TransformPanel extends JPanel {
         clearRotateActionPerformed(null);
         clearSkewActionPerformed(null);
         clearMatrixActionPerformed(null);
+        cancelBspPicking();
+        bspPlaceTag = null;
+        bspCharacterId = -1;
+        updateBspControls();
         loadOpenedCards();
     }
 
@@ -507,6 +628,446 @@ public class TransformPanel extends JPanel {
             matrixETextField.setText(formatDouble(matrix.translateX));
             matrixFTextField.setText(formatDouble(matrix.translateY));
         }
+        updateBspControls();
+    }
+
+    private static final class BspContext {
+
+        final PlaceObjectTypeTag placeTag;
+        final DefineSpriteTag character;
+        final int characterId;
+
+        BspContext(PlaceObjectTypeTag placeTag, DefineSpriteTag character, int characterId) {
+            this.placeTag = placeTag;
+            this.character = character;
+            this.characterId = characterId;
+        }
+    }
+
+    private static final class SelectedPlace {
+
+        final PlaceObjectTypeTag placeTag;
+        final CharacterTag character;
+        final Timelined timelined;
+        final int frame;
+        final int depth;
+
+        SelectedPlace(PlaceObjectTypeTag placeTag, CharacterTag character, Timelined timelined, int frame, int depth) {
+            this.placeTag = placeTag;
+            this.character = character;
+            this.timelined = timelined;
+            this.frame = frame;
+            this.depth = depth;
+        }
+    }
+
+    private SelectedPlace getSelectedPlace() {
+        Timelined timelined = imagePanel.getTimelined();
+        if (timelined == null) {
+            return null;
+        }
+        List<Integer> selectedDepths = imagePanel.getSelectedDepths();
+        if (selectedDepths.size() != 1) {
+            return null;
+        }
+        int frame = imagePanel.getFrame();
+        if (frame < 0) {
+            return null;
+        }
+        Timelined owner = timelined;
+        if (!(owner instanceof Tag) && !(owner instanceof SWF)) {
+            // The character transform preview uses a temporary wrapper placement.
+            return null;
+        }
+        Frame frameObj = timelined.getTimeline().getFrame(frame);
+        if (frameObj == null) {
+            return null;
+        }
+        DepthState depthState = frameObj.layers.get(selectedDepths.get(0));
+        if (depthState == null || depthState.placeObjectTag == null) {
+            return null;
+        }
+        CharacterTag character = depthState.getCharacter();
+        if (character == null) {
+            return null;
+        }
+        return new SelectedPlace(depthState.placeObjectTag, character, timelined, frame, depthState.depth);
+    }
+
+    private BspContext getBspContext() {
+        SelectedPlace selected = getSelectedPlace();
+        if (selected == null || !(selected.character instanceof DefineSpriteTag) || !BspLineSupport.isBspLine(selected.character)) {
+            return null;
+        }
+        return new BspContext(selected.placeTag, (DefineSpriteTag) selected.character, selected.character.getCharacterId());
+    }
+
+    private int getWaypointId(SelectedPlace selected) {
+        if (selected == null || !(selected.character instanceof DefineSpriteTag) || !BspLineSupport.isWaypoint(selected.character)) {
+            return -1;
+        }
+        Frame frameObj = selected.timelined.getTimeline().getFrame(selected.frame);
+        if (frameObj == null) {
+            return -1;
+        }
+        List<DepthState> waypoints = new ArrayList<>();
+        for (DepthState depthState : frameObj.layers.values()) {
+            CharacterTag character = depthState.getCharacter();
+            if (character != null && BspLineSupport.isWaypoint(character)) {
+                waypoints.add(depthState);
+            }
+        }
+        waypoints.sort((a, b) -> {
+            double ax = a.matrix == null ? 0 : a.matrix.translateX;
+            double bx = b.matrix == null ? 0 : b.matrix.translateX;
+            int result = Double.compare(ax, bx);
+            return result != 0 ? result : Integer.compare(a.depth, b.depth);
+        });
+        for (int i = 0; i < waypoints.size(); i++) {
+            if (waypoints.get(i).depth == selected.depth) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void updateBspControls() {
+        if (bspPointsButton == null) {
+            return;
+        }
+        SelectedPlace selectedPlace = getSelectedPlace();
+        BspContext context = getBspContext();
+        int waypointId = getWaypointId(selectedPlace);
+        boolean isBspLine = context != null;
+        boolean isWaypoint = waypointId >= 0;
+        boolean showCard = isBspLine || isWaypoint;
+        if (bspCard.isVisible() != showCard) {
+            bspCard.setVisible(showCard);
+            revalidate();
+            repaint();
+        }
+        bspWaypointIdLabel.setVisible(showCard);
+        bspWaypointIdLabel.setText(AppStrings.translate("transform.bsp.waypoint").replace("%id%",
+                isBspLine ? "N/A" : Integer.toString(Math.max(waypointId, 0))));
+        if (context == null && bspPicking) {
+            cancelBspPicking();
+        }
+
+        boolean contextChanged = context == null
+                ? bspPlaceTag != null
+                : bspPlaceTag != context.placeTag || bspCharacterId != context.characterId;
+        bspPlaceTag = context == null ? null : context.placeTag;
+        bspCharacterId = context == null ? -1 : context.characterId;
+
+        bspPointsButton.setEnabled(context != null || bspPicking);
+        bspSetPointAButton.setEnabled(context != null);
+        bspSetPointBButton.setEnabled(context != null);
+        bspTypeComboBox.setEnabled(context != null);
+        setBspPointFieldsEnabled(context != null);
+        for (JButton button : bspPointClipboardButtons) {
+            button.setEnabled(context != null);
+        }
+
+        if (context == null) {
+            setBspPointFields(null, null);
+            bspUpdating = true;
+            try {
+                bspTypeComboBox.removeAllItems();
+            } finally {
+                bspUpdating = false;
+            }
+            return;
+        }
+
+        if (contextChanged) {
+            updateBspPointFieldsFromTransform(context);
+        }
+
+        if (contextChanged || bspTypeComboBox.getItemCount() == 0) {
+            bspUpdating = true;
+            try {
+                bspTypeComboBox.removeAllItems();
+                BspLineSupport.BspType selected = null;
+                for (BspLineSupport.BspType type : BspLineSupport.getTypes(context.character.getSwf())) {
+                    bspTypeComboBox.addItem(type);
+                    if (type.characterId == context.characterId) {
+                        selected = type;
+                    }
+                }
+                if (selected == null) {
+                    Integer typeValue = BspLineSupport.getType(context.character);
+                    if (typeValue != null) {
+                        selected = new BspLineSupport.BspType(typeValue, context.characterId);
+                        bspTypeComboBox.addItem(selected);
+                    }
+                }
+                bspTypeComboBox.setSelectedItem(selected);
+            } finally {
+                bspUpdating = false;
+            }
+        }
+    }
+
+    private void setBspPointFieldsEnabled(boolean enabled) {
+        for (JTextField field : new JTextField[]{bspPoint1XTextField, bspPoint1YTextField, bspPoint2XTextField, bspPoint2YTextField}) {
+            field.setEnabled(enabled);
+        }
+    }
+
+    private void setBspPointFields(Point2D point1, Point2D point2) {
+        bspUpdating = true;
+        try {
+            bspPoint1XTextField.setText(point1 == null ? "" : formatDouble(point1.getX() / SWF.unitDivisor));
+            bspPoint1YTextField.setText(point1 == null ? "" : formatDouble(point1.getY() / SWF.unitDivisor));
+            bspPoint2XTextField.setText(point2 == null ? "" : formatDouble(point2.getX() / SWF.unitDivisor));
+            bspPoint2YTextField.setText(point2 == null ? "" : formatDouble(point2.getY() / SWF.unitDivisor));
+        } finally {
+            bspUpdating = false;
+        }
+    }
+
+    private void updateBspPointFieldsFromTransform(BspContext context) {
+        Point2D point1 = getBspEndpointFromTransform(context, "bsp1");
+        Point2D point2 = getBspEndpointFromTransform(context, "bsp2");
+        setBspPointFields(point1, point2);
+    }
+
+    private Point2D getBspEndpointFromTransform(BspContext context, String name) {
+        Point2D local = BspLineSupport.getEndpoint(context.character, name);
+        if (local == null) {
+            return null;
+        }
+        Matrix matrix = imagePanel.getNewMatrix().concatenate(imagePanel.getOriginalMatrix());
+        return matrix.toTransform().transform(local, null);
+    }
+
+    private void applyBspPointFields() {
+        if (bspUpdating) {
+            return;
+        }
+        try {
+            double x1 = parseDouble(bspPoint1XTextField.getText()) * SWF.unitDivisor;
+            double y1 = parseDouble(bspPoint1YTextField.getText()) * SWF.unitDivisor;
+            double x2 = parseDouble(bspPoint2XTextField.getText()) * SWF.unitDivisor;
+            double y2 = parseDouble(bspPoint2YTextField.getText()) * SWF.unitDivisor;
+            finishBspPoints(new Point2D.Double(x1, y1), new Point2D.Double(x2, y2));
+        } catch (NumberFormatException ex) {
+            // Ignore incomplete input until all four coordinates are valid.
+        }
+    }
+
+    private void copyBspPoint(int point) {
+        JTextField xField = point == 1 ? bspPoint1XTextField : bspPoint2XTextField;
+        JTextField yField = point == 1 ? bspPoint1YTextField : bspPoint2YTextField;
+        try {
+            copyStringToClipboard(formatDouble(parseDouble(xField.getText())) + ";" + formatDouble(parseDouble(yField.getText())));
+        } catch (NumberFormatException ex) {
+            // Ignore incomplete input.
+        }
+    }
+
+    private void pasteBspPoint(int point) {
+        Point2D parsed = parseBspPoint(getClipboardText());
+        if (parsed == null) {
+            return;
+        }
+        bspUpdating = true;
+        try {
+            JTextField xField = point == 1 ? bspPoint1XTextField : bspPoint2XTextField;
+            JTextField yField = point == 1 ? bspPoint1YTextField : bspPoint2YTextField;
+            xField.setText(formatDouble(parsed.getX()));
+            yField.setText(formatDouble(parsed.getY()));
+        } finally {
+            bspUpdating = false;
+        }
+        applyBspPointFields();
+    }
+
+    private String getClipboardText() {
+        try {
+            Clipboard clipboard = Toolkit.getDefaultToolkit().getSystemClipboard();
+            Transferable contents = clipboard.getContents(null);
+            if (contents != null && contents.isDataFlavorSupported(DataFlavor.stringFlavor)) {
+                return (String) contents.getTransferData(DataFlavor.stringFlavor);
+            }
+        } catch (Exception ex) {
+            // Ignore inaccessible clipboard.
+        }
+        return null;
+    }
+
+    private static Point2D parseBspPoint(String text) {
+        if (text == null) {
+            return null;
+        }
+        Matcher matcher = bspPointPattern.matcher(text);
+        if (!matcher.find()) {
+            return null;
+        }
+        double x = Double.parseDouble(matcher.group());
+        if (!matcher.find()) {
+            return null;
+        }
+        double y = Double.parseDouble(matcher.group());
+        return new Point2D.Double(x, y);
+    }
+
+    private void bspTypeActionPerformed(ActionEvent e) {
+        if (bspUpdating) {
+            return;
+        }
+        BspLineSupport.BspType type = (BspLineSupport.BspType) bspTypeComboBox.getSelectedItem();
+        if (type == null || bspPlaceTag == null || bspPlaceTag.getCharacterId() == type.characterId) {
+            return;
+        }
+        bspPlaceTag.setCharacterId(type.characterId);
+        bspPlaceTag.setModified(true);
+        Timelined owner = bspPlaceTag.getTimelined();
+        if (owner != null) {
+            owner.setModified(true);
+        }
+        imagePanel.notifyTimelineChanged();
+        bspPlaceTag = null;
+        bspCharacterId = -1;
+        updateBspControls();
+    }
+
+    private void bspPointsActionPerformed(ActionEvent e) {
+        if (!bspPointsButton.isSelected()) {
+            cancelBspPicking();
+            return;
+        }
+        BspContext context = getBspContext();
+        if (context == null) {
+            bspPointsButton.setSelected(false);
+            return;
+        }
+        bspPointA = null;
+        bspPicking = true;
+        imagePanel.stopBspPointPicking();
+        setBspPointFields(null, null);
+        imagePanel.startBspPointPicking(new ImagePanel.PointPickListener() {
+            @Override
+            public void pointPicked(Point2D point, boolean shiftDown) {
+                if (bspPointA == null) {
+                    bspPointA = point;
+                    setBspPointFields(point, null);
+                    imagePanel.setBspPreviewPoint(point, true);
+                    imagePanel.setBspPickStatus(AppStrings.translate("transform.bsp.pick.b"));
+                } else {
+                    Point2D pointB = shiftDown ? BspLineSupport.snapTo45Degrees(bspPointA, point) : point;
+                    setBspPointFields(bspPointA, pointB);
+                    finishBspPoints(bspPointA, pointB);
+                }
+            }
+
+            @Override
+            public void cancelled() {
+                cancelBspPicking();
+            }
+        }, AppStrings.translate("transform.bsp.pick.a"));
+    }
+
+    private void startBspSinglePointPick(int target) {
+        if (getBspContext() == null) {
+            return;
+        }
+        cancelBspPicking();
+        bspPicking = true;
+        final int singleTarget = target;
+        imagePanel.startBspPointPicking(new ImagePanel.PointPickListener() {
+            @Override
+            public void pointPicked(Point2D point, boolean shiftDown) {
+                if (singleTarget == 1) {
+                    Point2D pointB = getBspPointFromFields(2);
+                    Point2D pointA = shiftDown && pointB != null
+                            ? BspLineSupport.snapTo45Degrees(pointB, point) : point;
+                    setBspPointField(1, pointA);
+                } else {
+                    Point2D pointA = getBspPointFromFields(1);
+                    Point2D pointB = shiftDown && pointA != null
+                            ? BspLineSupport.snapTo45Degrees(pointA, point) : point;
+                    setBspPointField(2, pointB);
+                }
+                cancelBspPicking();
+                applyBspPointFields();
+            }
+
+            @Override
+            public void cancelled() {
+                cancelBspPicking();
+            }
+        }, AppStrings.translate(singleTarget == 1 ? "transform.bsp.pick.a" : "transform.bsp.pick.b"));
+        Point2D oppositePoint = getBspPointFromFields(singleTarget == 1 ? 2 : 1);
+        if (oppositePoint != null) {
+            imagePanel.setBspPreviewPoint(oppositePoint, true);
+        }
+    }
+
+    private Point2D getBspPointFromFields(int point) {
+        JTextField xField = point == 1 ? bspPoint1XTextField : bspPoint2XTextField;
+        JTextField yField = point == 1 ? bspPoint1YTextField : bspPoint2YTextField;
+        try {
+            return new Point2D.Double(
+                    parseDouble(xField.getText()) * SWF.unitDivisor,
+                    parseDouble(yField.getText()) * SWF.unitDivisor
+            );
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private void setBspPointField(int point, Point2D value) {
+        bspUpdating = true;
+        try {
+            JTextField xField = point == 1 ? bspPoint1XTextField : bspPoint2XTextField;
+            JTextField yField = point == 1 ? bspPoint1YTextField : bspPoint2YTextField;
+            xField.setText(value == null ? "" : formatDouble(value.getX() / SWF.unitDivisor));
+            yField.setText(value == null ? "" : formatDouble(value.getY() / SWF.unitDivisor));
+        } finally {
+            bspUpdating = false;
+        }
+    }
+
+    private void finishBspPoints(Point2D pointA, Point2D pointB) {
+        BspContext context = getBspContext();
+        cancelBspPicking();
+        if (context == null) {
+            return;
+        }
+        Point2D localA = BspLineSupport.getEndpoint(context.character, "bsp1");
+        Point2D localB = BspLineSupport.getEndpoint(context.character, "bsp2");
+        if (localA == null || localB == null) {
+            return;
+        }
+        double localLength = localA.distance(localB);
+        double worldX = pointB.getX() - pointA.getX();
+        double worldY = pointB.getY() - pointA.getY();
+        double worldLength = Math.hypot(worldX, worldY);
+        if (localLength < 1e-9 || worldLength < 1e-9) {
+            return;
+        }
+
+        double scaleX = worldLength / localLength;
+        double angle = Math.atan2(worldY, worldX);
+        double cos = Math.cos(angle);
+        double sin = Math.sin(angle);
+
+        Matrix matrix = new Matrix();
+        matrix.scaleX = scaleX * cos;
+        matrix.rotateSkew0 = scaleX * sin;
+        matrix.rotateSkew1 = -sin;
+        matrix.scaleY = cos;
+        matrix.translateX = pointA.getX() - (matrix.scaleX * localA.getX() + matrix.rotateSkew1 * localA.getY());
+        matrix.translateY = pointA.getY() - (matrix.rotateSkew0 * localA.getX() + matrix.scaleY * localA.getY());
+        imagePanel.setFullTransformMatrix(matrix);
+    }
+
+    private void cancelBspPicking() {
+        bspPicking = false;
+        bspPointA = null;
+        bspPointsButton.setSelected(false);
+        imagePanel.stopBspPointPicking();
     }
 
     public void clipBoardflavorsChanged(FlavorEvent e) {

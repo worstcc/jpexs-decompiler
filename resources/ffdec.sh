@@ -41,10 +41,10 @@ search_jar_file() {
 }
 
 check_java_version () {
-    JVER1=$(echo $JAVA_VERSION_OUTPUT | sed -E 's/java version "([0-9]*)\.[0-9]*\.[0-9]*(_[0-9]*)?".*/\1/')
-    JVER2=$(echo $JAVA_VERSION_OUTPUT | sed -E 's/java version "[0-9]*\.([0-9]*)\.[0-9]*(_[0-9]*)?".*/\1/')
-    JVER3=$(echo $JAVA_VERSION_OUTPUT | sed -E 's/java version "[0-9]*\.[0-9]*\.([0-9]*)(_[0-9]*)?".*/\1/')
-    JVER4=$(echo $JAVA_VERSION_OUTPUT | sed -E 's/java version "[0-9]*\.[0-9]*\.[0-9]*(_([0-9]*))?".*/\2/' | sed 's/^$/0/')
+    JVER1=$(echo $JAVA_VERSION_OUTPUT | sed -E 's/.*java version "([0-9]+).*/\1/;s/^[^0-9].*$/0/')
+    JVER2=$(echo $JAVA_VERSION_OUTPUT | sed -E 's/.*java version "[0-9]+\.([0-9]+).*/\1/;s/^[^0-9].*$/0/')
+    JVER3=$(echo $JAVA_VERSION_OUTPUT | sed -E 's/.*java version "[0-9]+\.[0-9]+\.([0-9]+).*/\1/;s/^[^0-9].*$/0/')
+    JVER4=$(echo $JAVA_VERSION_OUTPUT | sed -E 's/.*java version "[0-9]+\.[0-9]+\.[0-9]+[._]?([0-9]*).*/\1/' | sed 's/^[^0-9].*$/0/')
 
     if [ "$JVER1" -gt $REQ_JVER1 ]; then
         return 0
@@ -90,16 +90,27 @@ if [ -z ${FFDEC_MEMORY+x} ]; then
     FFDEC_MEMORY=1024m
 fi
 
+# Extra JVM options (ffdec-bin defaults). Override at runtime, e.g.:
+# FFDEC_JVM_OPTS='-Xmx2G' ffdec
+# Disable with: FFDEC_JVM_OPTS='' ffdec
+if [ -z ${FFDEC_JVM_OPTS+x} ]; then
+    FFDEC_JVM_OPTS='-Xms128M -XX:MaxRAMPercentage=70.0 -XX:+UseG1GC -Dawt.useSystemAAFontSettings=on -Dswing.aatext=true'
+fi
+
 STACK_SIZE_PARAM=""
 MEMORY_PARAM=""
+JVM_OPTS_PARAM=""
 if [ -n "$FFDEC_STACK_SIZE" ]; then
     STACK_SIZE_PARAM=" -Xss$FFDEC_STACK_SIZE"
 fi
 if [ -n "$FFDEC_MEMORY" ]; then
     MEMORY_PARAM=" -Xmx$FFDEC_MEMORY"
 fi
+if [ -n "$FFDEC_JVM_OPTS" ]; then
+    JVM_OPTS_PARAM=" $FFDEC_JVM_OPTS"
+fi
 
-args=(-Djava.net.preferIPv4Stack=true -Djna.nosys=true -Djava.util.Arrays.useLegacyMergeSort=true${MEMORY_PARAM}${STACK_SIZE_PARAM} -jar "$JAR_FILE" "$@")
+args=(-Djava.net.preferIPv4Stack=true -Djna.nosys=true -Djava.util.Arrays.useLegacyMergeSort=true${MEMORY_PARAM}${STACK_SIZE_PARAM}${JVM_OPTS_PARAM} -jar "$JAR_FILE" "$@")
 
 if [ "$(uname)" = "Darwin" ]; then
     args=(-Xdock:name=FFDec -Xdock:icon=icon.png "${args[@]}")
