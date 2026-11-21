@@ -321,6 +321,8 @@ public class TagTreeContextMenu extends JPopupMenu {
 
     private JMenuItem cloneMenuItem;
 
+    private JMenuItem cloneWithNextHighestDepthMenuItem;
+
     private JMenu moveTagToMenu;
 
     private JMenu moveTagToWithDependenciesMenu;
@@ -979,6 +981,11 @@ public class TagTreeContextMenu extends JPopupMenu {
         cloneMenuItem.setIcon(View.getIcon("copy16"));
         add(cloneMenuItem);
 
+        cloneWithNextHighestDepthMenuItem = new JMenuItem(mainPanel.translate("contextmenu.cloneWithNextHighestDepth"));
+        cloneWithNextHighestDepthMenuItem.addActionListener(this::cloneWithNextHighestDepthActionPerformed);
+        cloneWithNextHighestDepthMenuItem.setIcon(View.getIcon("copy16"));
+        add(cloneWithNextHighestDepthMenuItem);
+
         moveTagMenuItem = new JMenuItem(mainPanel.translate("contextmenu.moveTagAround"));
         moveTagMenuItem.addActionListener(this::moveTagActionPerformed);
         moveTagMenuItem.setIcon(View.getIcon("move16"));
@@ -1554,6 +1561,7 @@ public class TagTreeContextMenu extends JPopupMenu {
         removeMenuItem.setVisible(canRemove);
         removeWithDependenciesMenuItem.setVisible(canRemove && !allDoNotHaveDependencies);
         cloneMenuItem.setVisible(allSelectedIsTagOrFrame && allSelectedSameParent);
+        cloneWithNextHighestDepthMenuItem.setVisible(allSelectedIsPlaceObject && allSelectedSameParent);
         undoTagMenuItem.setVisible(allSelectedIsTag);
         exportSelectionMenuItem.setEnabled(hasExportableNodes); //?
         exportSubspriteAnimationMenuItem.setVisible(false);
@@ -5331,7 +5339,15 @@ public class TagTreeContextMenu extends JPopupMenu {
     }
 
     private void cloneActionPerformed(ActionEvent e) {
-        try (MainPanel.EditScope edit = mainPanel.beginItemEdit("history.clone.item", getSelectedItems())) {
+        cloneSelected(false, "history.clone.item");
+    }
+
+    private void cloneWithNextHighestDepthActionPerformed(ActionEvent e) {
+        cloneSelected(true, "history.cloneWithNextHighestDepth.item");
+    }
+
+    private void cloneSelected(boolean nextHighestDepth, String historyKey) {
+        try (MainPanel.EditScope edit = mainPanel.beginItemEdit(historyKey, getSelectedItems())) {
             List<TreeItem> items = getSelectedNoScriptItems();
             /* Currently useless since all selected items must have the same parent
              * but a better way to detect for parent/child selection
@@ -5351,6 +5367,12 @@ public class TagTreeContextMenu extends JPopupMenu {
                         Timelined timelined = tag.getTimelined();
                         int idx = timelined.indexOfTag(tag);
                         copyTag.setTimelined(timelined);
+
+                        if (nextHighestDepth && copyTag instanceof PlaceObjectTypeTag) {
+                            // Depth is an unsigned 16-bit value, so 65535 is the maximum.
+                            int nextDepth = Math.min(timelined.getTimeline().getMaxDepth() + 1, 65535);
+                            ((PlaceObjectTypeTag) copyTag).setDepth(nextDepth);
+                        }
 
                         checkUniqueCharacterId(copyTag);
                         timelined.addTag(idx + 1, copyTag);

@@ -10,3 +10,7 @@
 ## Configuration
 
 - Always append new configuration entries in `Configuration` to the end of the list.
+
+## worstcc branch
+- The user handles commits.
+- Whenever a feature is finalized, update WORSTCC.md which documents the changes that the branch makes.
