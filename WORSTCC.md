@@ -16,6 +16,7 @@ Each frame is ordered recursively, including sprite frames, as: `FileAttributes`
 Tag ids are renumbered in the same order, including characters defined inside sprites. References from `ExportAssets`, `SymbolClass` and other tags are updated. Dependencies of exported characters are treated as used.
 Each `ExportAssets` tag is moved immediately after the last character it exports. Dependencies of exported characters stay before the character in the same frame.
 `DefineFontName` tags are moved directly after their font, and their `fontId` is updated during id renumbering.
+Castle Crashers `PauseSound` tags keep their `characterId` references reserved during renumbering and move with their exported pair.
 Running the command again does not change the SWF.
 
 After sorting, an information dialog reports how many unused tags were moved to the end of the timeline. The dialog is not shown when no unused tags were found.

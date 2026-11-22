@@ -148,6 +148,7 @@ import com.jpexs.decompiler.flash.tags.enums.ImageFormat;
 import com.jpexs.decompiler.flash.tags.gfx.DefineCompactedFont;
 import com.jpexs.decompiler.flash.tags.gfx.DefineExternalImage2;
 import com.jpexs.decompiler.flash.tags.gfx.ExporterInfo;
+import com.jpexs.decompiler.flash.tags.profiles.castlecrashers.PauseSound;
 import com.jpexs.decompiler.flash.timeline.AS2Package;
 import com.jpexs.decompiler.flash.timeline.Frame;
 import com.jpexs.decompiler.flash.timeline.FrameScript;
@@ -5998,6 +5999,8 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
         for (Tag tag : getTags()) {
             if (tag instanceof ImportTag) {
                 reservedIds.addAll(((ImportTag) tag).getAssets().keySet());
+            } else if (tag instanceof PauseSound) {
+                reservedIds.add((int) ((PauseSound) tag).characterId);
             }
         }
 
@@ -6981,6 +6984,8 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
                     CharacterTag characterTag = getCharacter(characterId);
                     if (characterTag != null) {
                         addCharacterDependencyIds(characterTag, result, visited);
+                    } else if (findPauseSound(characterId) != null) {
+                        result.add(characterId);
                     }
                 }
             }
@@ -6998,6 +7003,9 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
     private boolean isUnusedExportTag(Tag tag, Set<Integer> unusedExportCharacterIds) {
         if (tag instanceof CharacterTag) {
             return unusedExportCharacterIds.contains(((CharacterTag) tag).getCharacterId());
+        }
+        if (tag instanceof PauseSound) {
+            return unusedExportCharacterIds.contains((int) ((PauseSound) tag).characterId);
         }
         if (tag instanceof ExportAssetsTag) {
             for (int characterId : ((ExportAssetsTag) tag).tags) {
@@ -7053,6 +7061,21 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
     }
 
     /**
+     * Finds a PauseSound tag by its sound id.
+     *
+     * @param characterId Character id
+     * @return PauseSound tag or null
+     */
+    private PauseSound findPauseSound(int characterId) {
+        for (Tag tag : tags) {
+            if (tag instanceof PauseSound && (int) ((PauseSound) tag).characterId == characterId) {
+                return (PauseSound) tag;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Checks whether a tag belongs with a priority exported character.
      *
      * @param tag Tag
@@ -7062,6 +7085,9 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
     private boolean isPriorityExportTag(Tag tag, Set<Integer> priorityCharacterIds) {
         if (tag instanceof CharacterTag) {
             return priorityCharacterIds.contains(((CharacterTag) tag).getCharacterId());
+        }
+        if (tag instanceof PauseSound) {
+            return priorityCharacterIds.contains((int) ((PauseSound) tag).characterId);
         }
         if (tag instanceof ExportAssetsTag) {
             ExportAssetsTag exportTag = (ExportAssetsTag) tag;
@@ -7480,7 +7506,7 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
                 boolean hasUsedTarget = false;
                 for (int characterId : exportTag.tags) {
                     CharacterTag characterTag = getCharacter(characterId);
-                    if (characterTag != null && !unusedCharacters.contains(characterTag)) {
+                    if ((characterTag != null && !unusedCharacters.contains(characterTag)) || findPauseSound(characterId) != null) {
                         hasUsedTarget = true;
                         break;
                     }
@@ -7509,13 +7535,19 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
             int targetIndex = -1;
             for (int characterId : exportTag.tags) {
                 CharacterTag characterTag = getCharacter(characterId);
-                if (characterTag == null || unusedCharacters.contains(characterTag)) {
+                Tag targetTag = characterTag;
+                if (characterTag == null) {
+                    targetTag = findPauseSound(characterId);
+                } else if (unusedCharacters.contains(characterTag)) {
                     continue;
                 }
-                int index = newTags.indexOf(characterTag);
+                if (targetTag == null) {
+                    continue;
+                }
+                int index = newTags.indexOf(targetTag);
                 if (index > targetIndex) {
                     targetIndex = index;
-                    target = characterTag;
+                    target = targetTag;
                 }
             }
             if (target == null) {
@@ -7570,6 +7602,12 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
                 CharacterIdTag characterIdTag = (CharacterIdTag) tag;
                 if (characterIdTag.getCharacterId() == oldCharacterId) {
                     characterIdTag.setCharacterId(newCharacterId);
+                    tagModified = true;
+                }
+            } else if (tag instanceof PauseSound) {
+                PauseSound pauseSound = (PauseSound) tag;
+                if ((int) pauseSound.characterId == oldCharacterId) {
+                    pauseSound.characterId = newCharacterId;
                     tagModified = true;
                 }
             }

@@ -39,7 +39,7 @@ public class PauseSound extends Tag {
     public static final String NAME = "PauseSound";
 
     @SWFType(BasicType.UI32)
-    public long soundId;
+    public long characterId;
 
     public ByteArrayRange unknownData = ByteArrayRange.EMPTY;
 
@@ -57,20 +57,20 @@ public class PauseSound extends Tag {
         if (sis.available() < 4) {
             throw new IOException("Truncated PauseSound data");
         }
-        soundId = sis.readUI32("soundId");
+        characterId = sis.readUI32("characterId");
         unknownData = sis.readByteRangeEx(sis.available(), "unknownData");
     }
 
     @Override
     public void getData(SWFOutputStream sos) throws IOException {
-        sos.writeUI32(soundId);
+        sos.writeUI32(characterId);
         sos.write(unknownData);
     }
 
     @Override
     public Map<String, String> getNameProperties() {
         Map<String, String> ret = super.getNameProperties();
-        ret.put("id", "" + soundId);
+        ret.put("id", "" + characterId);
         return ret;
     }
 }
