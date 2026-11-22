@@ -57,6 +57,7 @@ import com.jpexs.decompiler.flash.gui.FileChooser;
 import com.jpexs.decompiler.flash.gui.Main;
 import com.jpexs.decompiler.flash.gui.MainPanel;
 import com.jpexs.decompiler.flash.gui.PathResolvingDialog;
+import com.jpexs.decompiler.flash.gui.ReorderDepthsDialog;
 import com.jpexs.decompiler.flash.gui.ReplaceCharacterDialog;
 import com.jpexs.decompiler.flash.gui.SaveFileMode;
 import com.jpexs.decompiler.flash.gui.SelectFramePositionDialog;
@@ -433,6 +434,8 @@ public class TagTreeContextMenu extends JPopupMenu {
 
     private JMenuItem normalizeFontsMenuItem;
 
+    private JMenuItem reorderDepthsMenuItem;
+
     private JMenuItem prepareDebugInject;
 
     private JMenuItem prepareDebugSwd;
@@ -478,6 +481,16 @@ public class TagTreeContextMenu extends JPopupMenu {
 
     private List<TreeItem> getSelectedNoScriptItems() {
         return filterOutScriptItems(items);
+    }
+
+    private static DefineSpriteTag getDefineSprite(TreeItem item) {
+        if (item instanceof TagScript) {
+            item = ((TagScript) item).getTag();
+        }
+        if (item instanceof DefineSpriteTag) {
+            return (DefineSpriteTag) item;
+        }
+        return null;
     }
 
     public TagTreeContextMenu(final List<AbstractTagTree> trees, MainPanel mainPanel) {
@@ -798,6 +811,11 @@ public class TagTreeContextMenu extends JPopupMenu {
         normalizeFontsMenuItem.addActionListener(this::normalizeFontsActionPerformed);
         normalizeFontsMenuItem.setIcon(View.getIcon("font16"));
         add(normalizeFontsMenuItem);
+
+        reorderDepthsMenuItem = new JMenuItem(mainPanel.translate("contextmenu.reorderDepths"));
+        reorderDepthsMenuItem.addActionListener(this::reorderDepthsActionPerformed);
+        reorderDepthsMenuItem.setIcon(View.getIcon("sort16"));
+        add(reorderDepthsMenuItem);
 
         addSeparator();
 
@@ -1576,6 +1594,7 @@ public class TagTreeContextMenu extends JPopupMenu {
         createTweenMenuItem.setVisible(false);
         convertTextTypeMenuItem.setVisible(false);
         normalizeFontsMenuItem.setVisible(false);
+        reorderDepthsMenuItem.setVisible(false);
         abcExplorerMenuItem.setVisible(false);
         cleanAbcMenuItem.setVisible(false);
         rawEditMenuItem.setVisible(false);
@@ -1836,6 +1855,11 @@ public class TagTreeContextMenu extends JPopupMenu {
 
             if (firstItem instanceof DefineSpriteTag) {
                 replaceWithImageMenuItem.setVisible(true);
+            }
+
+            DefineSpriteTag firstSprite = getDefineSprite(firstItem);
+            if (firstSprite != null && !firstSprite.isReadOnly()) {
+                reorderDepthsMenuItem.setVisible(true);
             }
 
             TreePath thisPath = tree.getFullModel().getTreePath(firstItem);
@@ -3431,6 +3455,29 @@ public class TagTreeContextMenu extends JPopupMenu {
                 normalizer.normalizeFonts(swf);
             }
             mainPanel.getCurrentTree().repaint();
+        }
+    }
+
+    private void reorderDepthsActionPerformed(ActionEvent evt) {
+        DefineSpriteTag sprite = getDefineSprite(getCurrentItem());
+        if (sprite == null || sprite.isReadOnly()) {
+            return;
+        }
+        try (MainPanel.EditScope edit = mainPanel.beginItemEdit("history.reorderDepths.item", getSelectedItems())) {
+            ReorderDepthsDialog dialog = new ReorderDepthsDialog(Main.getDefaultDialogsOwner());
+            if (dialog.showDialog() != AppDialog.OK_OPTION) {
+                return;
+            }
+            try {
+                int changed = sprite.getSwf().reorderSpriteDepths(sprite, dialog.getStartingDepth(),
+                        dialog.getObjectDepthIncrease(), dialog.getLayerDepthIncrease());
+                if (changed > 0) {
+                    mainPanel.refreshTree(sprite.getSwf());
+                }
+            } catch (IllegalArgumentException ex) {
+                ViewMessages.showMessageDialog(mainPanel, mainPanel.translate("message.reorderDepths.tooHigh"),
+                        AppStrings.translate("error"), JOptionPane.ERROR_MESSAGE);
+            }
         }
     }
 

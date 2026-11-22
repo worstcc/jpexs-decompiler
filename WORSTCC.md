@@ -57,6 +57,16 @@ It performs the same action as **Clone**, then assigns the cloned `PlaceObject` 
 When several `PlaceObject` tags are cloned at once, each clone receives the next free depth in sequence.
 Depth is capped at 65535, the maximum unsigned 16-bit depth value.
 
+## Re-order depths
+
+Right-clicking a `DefineSprite` tag now offers **Re-order depths**. The dialog has **Starting depth** (default `1`), **Object depth increase** (default `3`) and **Layer depth increase** (default `500`), with **OK** and **Cancel** buttons.
+
+The sprite's `PlaceObject` and `RemoveObject` tags are renumbered in tag order across all frames. The first depth found receives the starting depth, and each new depth receives the previous depth plus the object depth increase. A depth that appears again keeps its assigned value, including in later frames. Matching `RemoveObject` tags receive the same depth as the placement they remove.
+
+When the scan reaches a `DoABC` or `DoABC2` tag, the current depth is increased by the layer depth increase. This separates depths of AS3 layer scripts. Running the command again with the same values does not change the SWF.
+
+If the result would exceed depth `65535`, the SWF stays unchanged and an error dialog is shown.
+
 ## BSP tools (commit a99f8121)
 
 Added Castle Crashers BSP line editing support. A BSP line is a `DefineSprite` with placements named `bsp1` and `bsp2`, plus a `DoAction` tag that assigns the collision type to `n_type`.

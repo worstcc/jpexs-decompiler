@@ -132,6 +132,7 @@ import com.jpexs.decompiler.flash.tags.base.BoundedTag;
 import com.jpexs.decompiler.flash.tags.base.ButtonTag;
 import com.jpexs.decompiler.flash.tags.base.CharacterIdTag;
 import com.jpexs.decompiler.flash.tags.base.CharacterTag;
+import com.jpexs.decompiler.flash.tags.base.DepthTag;
 import com.jpexs.decompiler.flash.tags.base.DrawableTag;
 import com.jpexs.decompiler.flash.tags.base.Exportable;
 import com.jpexs.decompiler.flash.tags.base.FontTag;
@@ -5711,6 +5712,72 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
             }
         }
         return changed;
+    }
+
+    /**
+     * Renumbers the depths of the PlaceObject and RemoveObject tags in a
+     * sprite. Depths are assigned in tag order across all frames. Each new
+     * depth that follows a DoABC or DoABC2 tag is moved by the layer depth
+     * increase.
+     *
+     * @param sprite Sprite
+     * @param startingDepth Depth of the first placed object
+     * @param objectDepthIncrease Increase between object depths
+     * @param layerDepthIncrease Increase between DoABC layers
+     * @return Number of modified tags
+     */
+    public int reorderSpriteDepths(DefineSpriteTag sprite, int startingDepth, int objectDepthIncrease, int layerDepthIncrease) {
+        if (startingDepth < 0) {
+            throw new IllegalArgumentException("Starting depth must not be negative");
+        }
+        if (objectDepthIncrease < 1) {
+            throw new IllegalArgumentException("Object depth increase must be positive");
+        }
+        if (layerDepthIncrease < 0) {
+            throw new IllegalArgumentException("Layer depth increase must not be negative");
+        }
+        synchronized (this) {
+            Map<Integer, Integer> newDepths = new LinkedHashMap<>();
+            int nextDepth = startingDepth;
+            for (Tag tag : sprite.getTags()) {
+                if (tag instanceof DoABCTag || tag instanceof DoABC2Tag) {
+                    nextDepth += layerDepthIncrease;
+                    continue;
+                }
+                if (!(tag instanceof PlaceObjectTypeTag) && !(tag instanceof RemoveTag)) {
+                    continue;
+                }
+                int depth = ((DepthTag) tag).getDepth();
+                if (!newDepths.containsKey(depth)) {
+                    if (nextDepth > 65535) {
+                        throw new IllegalArgumentException("Depth exceeds 65535");
+                    }
+                    newDepths.put(depth, nextDepth);
+                    nextDepth += objectDepthIncrease;
+                }
+            }
+
+            int changed = 0;
+            for (Tag tag : sprite.getTags()) {
+                if (!(tag instanceof PlaceObjectTypeTag) && !(tag instanceof RemoveTag)) {
+                    continue;
+                }
+                DepthTag depthTag = (DepthTag) tag;
+                int depth = depthTag.getDepth();
+                Integer newDepth = newDepths.get(depth);
+                if (newDepth != null && newDepth != depth) {
+                    depthTag.setDepth(newDepth);
+                    tag.setModified(true);
+                    changed++;
+                }
+            }
+            if (changed > 0) {
+                sprite.setModified(true);
+                sprite.resetTimeline();
+                setModified(true);
+            }
+            return changed;
+        }
     }
 
     /**
