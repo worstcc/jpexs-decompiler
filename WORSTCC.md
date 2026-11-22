@@ -55,4 +55,11 @@ The transform panel shows a **BSP** card when the selected placement uses a BSP 
 
 Applying the points builds a matrix that maps the sprite-local `bsp1`/`bsp2` endpoints onto the picked world positions, preserving scale and rotation.
 
-Launcher changes in the same commit harden Java version detection and add the `FFDEC_JVM_OPTS` environment variable, with defaults for RAM usage, G1 GC, and font antialiasing.
+Launcher changes in the same commit harden Java version detection and add the `FFDEC_JVM_OPTS` environment variable, with defaults for RAM usage and G1 GC.
+
+## Linux font antialiasing
+
+FFDec now enables font antialiasing itself. `Main` sets `awt.useSystemAAFontSettings=on` and `swing.aatext=true` in a static initializer, before any AWT or Swing text painting.
+
+Linux launchers no longer need `-Dawt.useSystemAAFontSettings=on`. The `FFDEC_JVM_OPTS` defaults only keep the RAM and G1 GC options.
+An explicit `-Dawt.useSystemAAFontSettings=off` still disables antialiasing, because the code only sets the property when it is undefined.

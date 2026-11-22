@@ -180,6 +180,17 @@ import org.pushingpixels.substance.api.SubstanceLookAndFeel;
  */
 public class Main {
 
+    static {
+        // Linux text rendering reads these before the first AWT/Swing text paint.
+        // Setting them here makes -Dawt.useSystemAAFontSettings=on unnecessary.
+        if (System.getProperty("awt.useSystemAAFontSettings") == null) {
+            System.setProperty("awt.useSystemAAFontSettings", "on");
+        }
+        if (System.getProperty("swing.aatext") == null) {
+            System.setProperty("swing.aatext", "true");
+        }
+    }
+
     public static final String IMPORT_ASSETS_SEPARATOR = "{*sep*}";
 
     private static List<OpenableSourceInfo> sourceInfos = new ArrayList<>();

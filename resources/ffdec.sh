@@ -94,7 +94,7 @@ fi
 # FFDEC_JVM_OPTS='-Xmx2G' ffdec
 # Disable with: FFDEC_JVM_OPTS='' ffdec
 if [ -z ${FFDEC_JVM_OPTS+x} ]; then
-    FFDEC_JVM_OPTS='-Xms128M -XX:MaxRAMPercentage=70.0 -XX:+UseG1GC -Dawt.useSystemAAFontSettings=on -Dswing.aatext=true'
+    FFDEC_JVM_OPTS='-Xms128M -XX:MaxRAMPercentage=70.0 -XX:+UseG1GC'
 fi
 
 STACK_SIZE_PARAM=""
