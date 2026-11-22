@@ -126,17 +126,15 @@ public class View {
         }
     }
 
-    private static Color swfBackgroundColor = null;
-
     public static void setSwfBackgroundColor(Color swfBackgroundColor) {
-        View.swfBackgroundColor = swfBackgroundColor;
+        Configuration.worstccPreviewBackgroundColor.set(swfBackgroundColor);
     }
 
     public static Color getSwfBackgroundColor() {
-        if (swfBackgroundColor == null) {
-            return getDefaultBackgroundColor();
+        if (Configuration.worstccPreviewBackgroundColor.hasValue()) {
+            return Configuration.worstccPreviewBackgroundColor.get();
         }
-        return swfBackgroundColor;
+        return getDefaultBackgroundColor();
     }
 
     private static final BufferedImage transparentTexture;

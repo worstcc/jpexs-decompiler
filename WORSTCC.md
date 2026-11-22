@@ -88,3 +88,9 @@ The **File / Import / Create tag from file...** items now work in the classic me
 ## Tag list font smoothing
 
 The tag list cell renderer installs the desktop text rendering hints before painting. Tag list text is now antialiased in the ribbon interface, where the tree uses the basic tree UI instead of the Substance tree UI.
+
+## Preview background color setting
+
+The background color picked in the SWF preview or player is now stored in the advanced setting `worstccPreviewBackgroundColor` and restored on the next launch.
+
+The setting appears in the **worstcc** tab of the advanced settings as **Preview background color**. When the setting has no value, the preview keeps using the interface default background color.

@@ -1339,6 +1339,10 @@ public final class Configuration {
     @ConfigurationCategory("worstcc")
     public static ConfigurationItem<Boolean> worstccSetHasEndTag = null;
 
+    @ConfigurationDefaultColor("#FFFFFF")
+    @ConfigurationCategory("worstcc")
+    public static ConfigurationItem<Color> worstccPreviewBackgroundColor = null;
+
     private static Map<String, String> configurationDescriptions = new LinkedHashMap<>();
     private static Map<String, String> configurationTitles = new LinkedHashMap<>();
 
