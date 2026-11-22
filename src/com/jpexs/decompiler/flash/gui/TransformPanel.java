@@ -218,6 +218,7 @@ public class TransformPanel extends JPanel {
         });
         //setBorder(BorderFactory.createBevelBorder(BevelBorder.LOWERED));
         this.imagePanel = imagePanel;
+        imagePanel.setBspEndpointDragListener(this::bspEndpointDragged);
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 
         if (headerLabel) {
@@ -770,6 +771,7 @@ public class TransformPanel extends JPanel {
 
         if (context == null) {
             setBspPointFields(null, null);
+            imagePanel.setBspLineEndpoints(null, null);
             bspUpdating = true;
             try {
                 bspTypeComboBox.removeAllItems();
@@ -782,6 +784,7 @@ public class TransformPanel extends JPanel {
         if (contextChanged) {
             updateBspPointFieldsFromTransform(context);
         }
+        updateBspLineEndpoints(context);
 
         if (contextChanged || bspTypeComboBox.getItemCount() == 0) {
             bspUpdating = true;
@@ -830,6 +833,30 @@ public class TransformPanel extends JPanel {
         Point2D point1 = getBspEndpointFromTransform(context, "bsp1");
         Point2D point2 = getBspEndpointFromTransform(context, "bsp2");
         setBspPointFields(point1, point2);
+    }
+
+    private void updateBspLineEndpoints(BspContext context) {
+        imagePanel.setBspLineEndpoints(getBspEndpointFromTransform(context, "bsp1"),
+                getBspEndpointFromTransform(context, "bsp2"));
+    }
+
+    private void bspEndpointDragged(int endpoint, Point2D point, boolean shiftDown) {
+        BspContext context = getBspContext();
+        if (context == null) {
+            return;
+        }
+        Point2D pointA = getBspEndpointFromTransform(context, "bsp1");
+        Point2D pointB = getBspEndpointFromTransform(context, "bsp2");
+        if (pointA == null || pointB == null) {
+            return;
+        }
+        if (endpoint == 1) {
+            pointA = shiftDown ? BspLineSupport.snapTo45Degrees(pointB, point) : point;
+        } else {
+            pointB = shiftDown ? BspLineSupport.snapTo45Degrees(pointA, point) : point;
+        }
+        setBspPointFields(pointA, pointB);
+        finishBspPoints(pointA, pointB);
     }
 
     private Point2D getBspEndpointFromTransform(BspContext context, String name) {

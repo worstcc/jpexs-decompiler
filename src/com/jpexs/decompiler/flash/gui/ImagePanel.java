@@ -263,6 +263,10 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
     private String bspPickStatus;
     private Point2D bspPreviewPointA;
     private boolean bspPreviewSnap;
+    private Point2D bspLinePointA;
+    private Point2D bspLinePointB;
+    private BspEndpointDragListener bspEndpointDragListener;
+    private int bspDraggedEndpoint = -1;
 
     private final double LQ_FACTOR = 2;
 
@@ -270,6 +274,8 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
     private static final int TOLERANCE_ROTATE = 30;
     private static final int REGISTRATION_TOLERANCE = 8;
+
+    private static final int BSP_ENDPOINT_TOLERANCE = 8;
 
     private static final double CENTER_POINT_SIZE = 8;
 
@@ -552,6 +558,15 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         void pointPicked(Point2D point, boolean shiftDown);
 
         void cancelled();
+    }
+
+    /**
+     * Receives dragged BSP line endpoints (1 = A, 2 = B) in timeline
+     * coordinates.
+     */
+    public interface BspEndpointDragListener {
+
+        void endpointDragged(int endpoint, Point2D point, boolean shiftDown);
     }
 
     private Predicate<Point2D> selectionMoveHitTest;
@@ -3392,6 +3407,15 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                         e.consume();
                         return;
                     }
+                    if (SwingUtilities.isLeftMouseButton(e) && bspEndpointDragListener != null) {
+                        int endpoint = getBspEndpointAt(e.getPoint());
+                        if (endpoint != -1) {
+                            bspDraggedEndpoint = endpoint;
+                            requestFocusInWindow();
+                            e.consume();
+                            return;
+                        }
+                    }
                     suppressPointClick = false;
                     if (startScalingGridDrag(e)) {
                         requestFocusInWindow();
@@ -3652,6 +3676,13 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                         e.consume();
                         return;
                     }
+                    if (bspDraggedEndpoint != -1 && SwingUtilities.isLeftMouseButton(e)) {
+                        bspDraggedEndpoint = -1;
+                        suppressPointClick = true;
+                        e.consume();
+                        repaint();
+                        return;
+                    }
                     if (scalingGridDragLine >= 0 && SwingUtilities.isLeftMouseButton(e)) {
                         dragScalingGrid(e.getPoint());
                         CharacterTag character = scalingGridDragCharacter;
@@ -3880,6 +3911,14 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                 public void mouseDragged(MouseEvent e) {
                     if (bspPointPickListener != null) {
                         e.consume();
+                        return;
+                    }
+                    if (bspDraggedEndpoint != -1) {
+                        e.consume();
+                        BspEndpointDragListener listener = bspEndpointDragListener;
+                        if (listener != null) {
+                            listener.endpointDragged(bspDraggedEndpoint, toTimelinedPoint(e.getPoint()), e.isShiftDown());
+                        }
                         return;
                     }
                     if (scalingGridDragLine >= 0) {
@@ -4963,6 +5002,10 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                         setCursor(Cursor.getPredefinedCursor(Cursor.CROSSHAIR_CURSOR));
                         return;
                     }
+                    if (bspEndpointDragListener != null && getBspEndpointAt(e.getPoint()) != -1) {
+                        setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+                        return;
+                    }
                     Cursor scalingCursor = getScalingGridCursor(e.getPoint());
                     if (scalingCursor != null && !e.isAltDown()) {
                         setCursor(scalingCursor);
@@ -5441,6 +5484,9 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                 }
             }
 
+            paintBspEndpoint(g2d, bspLinePointA, Color.red);
+            paintBspEndpoint(g2d, bspLinePointB, Color.blue);
+
             if (shapeOriginVisible && timelined != null) {
                 Point2D origin = getTimelinedToPanelTransform().transform(new Point2D.Double(), null);
                 double x = origin.getX();
@@ -5598,6 +5644,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         bspPickStatus = initialStatus;
         bspPreviewPointA = null;
         bspPreviewSnap = false;
+        bspDraggedEndpoint = -1;
         iconPanel.setCursor(Cursor.getPredefinedCursor(Cursor.CROSSHAIR_CURSOR));
         debugLabel.setText(initialStatus);
         iconPanel.requestFocusInWindow();
@@ -5614,6 +5661,69 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         bspPreviewPointA = point;
         bspPreviewSnap = snap;
         iconPanel.repaint();
+    }
+
+    /**
+     * Sets the BSP line endpoints to mark in the preview. Coordinates are in
+     * timeline twips. Pass null to remove the markers.
+     */
+    public void setBspLineEndpoints(Point2D pointA, Point2D pointB) {
+        boolean changed = !equalPoints(bspLinePointA, pointA) || !equalPoints(bspLinePointB, pointB);
+        bspLinePointA = pointA == null ? null : (Point2D) pointA.clone();
+        bspLinePointB = pointB == null ? null : (Point2D) pointB.clone();
+        if (bspLinePointA == null && bspLinePointB == null) {
+            bspDraggedEndpoint = -1;
+        }
+        if (changed) {
+            iconPanel.repaint();
+        }
+    }
+
+    private static boolean equalPoints(Point2D first, Point2D second) {
+        if (first == null || second == null) {
+            return first == second;
+        }
+        return first.getX() == second.getX() && first.getY() == second.getY();
+    }
+
+    public void setBspEndpointDragListener(BspEndpointDragListener listener) {
+        bspEndpointDragListener = listener;
+    }
+
+    private int getBspEndpointAt(Point2D panelPoint) {
+        if (!doFreeTransform) {
+            return -1;
+        }
+        AffineTransform transform = getTimelinedToPanelTransform();
+        if (bspLinePointA != null && transform.transform(bspLinePointA, null).distance(panelPoint) <= BSP_ENDPOINT_TOLERANCE) {
+            return 1;
+        }
+        if (bspLinePointB != null && transform.transform(bspLinePointB, null).distance(panelPoint) <= BSP_ENDPOINT_TOLERANCE) {
+            return 2;
+        }
+        return -1;
+    }
+
+    private void paintBspEndpoint(Graphics2D g2d, Point2D point, Color color) {
+        if (!doFreeTransform || point == null || timelined == null) {
+            return;
+        }
+        Point2D panelPoint = getTimelinedToPanelTransform().transform(point, null);
+        double x = Math.round(panelPoint.getX());
+        double y = Math.round(panelPoint.getY());
+        Graphics2D g = (Graphics2D) g2d.create();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            Shape dot = new Ellipse2D.Double(x - CENTER_POINT_SIZE / 2, y - CENTER_POINT_SIZE / 2,
+                    CENTER_POINT_SIZE, CENTER_POINT_SIZE);
+            g.setColor(color);
+            g.fill(dot);
+            g.setColor(Color.white);
+            g.setStroke(new BasicStroke(1));
+            g.draw(dot);
+        } finally {
+            g.dispose();
+        }
     }
 
     public synchronized void stopBspPointPicking() {

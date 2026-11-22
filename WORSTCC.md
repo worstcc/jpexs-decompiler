@@ -55,6 +55,7 @@ Added Castle Crashers BSP line editing support. A BSP line is a `DefineSprite` w
 The transform panel shows a **BSP** card when the selected placement uses a BSP line sprite, or when the selected object is a waypoint sprite (`trailnode`).
 
 - **Set line points** picks point A and point B in the preview. A green line previews the result, Shift snaps the second point to 45-degree increments, and Esc cancels.
+- Point A is marked by a red dot and point B by a blue dot in free transform mode. Dragging a dot moves that endpoint and updates the line, with Shift snapping to 45-degree increments.
 - **Set point A** and **Set point B** pick one endpoint independently.
 - Four X/Y fields edit both endpoints numerically in pixels.
 - Each point can be copied to or pasted from the clipboard as `x;y`.
