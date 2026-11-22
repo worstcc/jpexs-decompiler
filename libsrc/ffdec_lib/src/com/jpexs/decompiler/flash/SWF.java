@@ -5694,6 +5694,11 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
      */
     public boolean sortTagsByMainTimeline(boolean movePlaceObjects) {
         lastSortUnusedTagCount = 0;
+        boolean modifiedBefore = isModified();
+        Map<Tag, Boolean> tagModifiedBefore = new IdentityHashMap<>();
+        for (Tag tag : getTags()) {
+            tagModifiedBefore.put(tag, tag.isModified());
+        }
         Set<Integer> usedCharacterIds = getUsedCharacterIds();
         boolean changed;
         synchronized (this) {
@@ -5703,6 +5708,11 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
             clearImageCache();
             clearShapeCache();
             resetTimelinesForSort(this, new HashSet<>());
+        } else {
+            for (Map.Entry<Tag, Boolean> entry : tagModifiedBefore.entrySet()) {
+                entry.getKey().setModified(entry.getValue());
+            }
+            setModified(modifiedBefore);
         }
         return changed;
     }
@@ -5806,7 +5816,8 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
         }
         reorderFrameTags(this, new HashSet<>());
         moveExportAssetsAfterTargets(unusedSet);
-        moveDefineFontNamesBeforeFonts();
+        fixExportedCharacterDependencies();
+        moveDefineFontNamesAfterFonts();
         Set<Integer> finalVisited = new HashSet<>();
         List<CharacterTag> finalPriorityOrder = new ArrayList<>();
         collectPlacements(this, finalVisited, finalPriorityOrder);
@@ -6749,30 +6760,70 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
     }
 
     /**
-     * Moves DefineFontName tags directly before the font they belong to.
+     * Keeps dependencies of exported characters before the exported character.
      */
-    private void moveDefineFontNamesBeforeFonts() {
+    private void fixExportedCharacterDependencies() {
+        for (CharacterTag characterTag : getExportedCharacters()) {
+            if (!tags.contains(characterTag)) {
+                continue;
+            }
+            List<CharacterTag> dependencies = new ArrayList<>();
+            collectDependencies(characterTag, new HashSet<>(), dependencies);
+            dependencies.remove(characterTag);
+            int characterIndex = tags.indexOf(characterTag);
+            List<CharacterTag> moveDependencies = new ArrayList<>();
+            for (CharacterTag dependency : dependencies) {
+                int index = tags.indexOf(dependency);
+                if (index > characterIndex) {
+                    moveDependencies.add(dependency);
+                }
+            }
+            if (moveDependencies.isEmpty()) {
+                continue;
+            }
+            for (CharacterTag dependency : moveDependencies) {
+                tags.remove(dependency);
+            }
+            characterIndex = tags.indexOf(characterTag);
+            for (CharacterTag dependency : dependencies) {
+                if (moveDependencies.contains(dependency)) {
+                    tags.add(characterIndex++, dependency);
+                }
+            }
+            readOnlyTags = null;
+        }
+    }
+
+    /**
+     * Moves DefineFontName tags directly after the font they belong to.
+     */
+    private void moveDefineFontNamesAfterFonts() {
         List<DefineFontNameTag> fontNames = new ArrayList<>();
         for (Tag tag : tags) {
             if (tag instanceof DefineFontNameTag) {
                 fontNames.add((DefineFontNameTag) tag);
             }
         }
+        Map<Tag, Tag> lastInserted = new HashMap<>();
         for (DefineFontNameTag fontName : fontNames) {
             CharacterTag font = getCharacter(fontName.fontId);
-            if (font == null) {
+            if (font == null || !tags.contains(font)) {
                 continue;
             }
-            int fontIndex = tags.indexOf(font);
+            Tag anchor = lastInserted.getOrDefault(font, font);
+            int anchorIndex = tags.indexOf(anchor);
             int nameIndex = tags.indexOf(fontName);
-            if (fontIndex < 0 || nameIndex < 0 || nameIndex == fontIndex - 1) {
+            if (anchorIndex < 0 || nameIndex < 0 || nameIndex == anchorIndex + 1) {
+                lastInserted.put(font, fontName);
                 continue;
             }
             tags.remove(nameIndex);
-            if (nameIndex < fontIndex) {
-                fontIndex--;
+            anchorIndex = tags.indexOf(anchor);
+            if (anchorIndex < 0) {
+                continue;
             }
-            tags.add(fontIndex, fontName);
+            tags.add(anchorIndex + 1, fontName);
+            lastInserted.put(font, fontName);
             readOnlyTags = null;
         }
     }

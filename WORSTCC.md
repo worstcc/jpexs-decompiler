@@ -14,11 +14,12 @@ Every tag placed inside a parent is listed before that parent. Dependencies of o
 Characters that are not reachable are kept after the reachable characters.
 Each frame is ordered recursively, including sprite frames, as: `FileAttributes`, `SetBackgroundColor`, `RemoveObject` (ascending depth), exported `invisObject` tags and dependencies, exported `shadow` tags and dependencies, unused exported tags and their dependencies, `DoAction`, `FrameLabel`, remaining PlaceObject/dependency tags, then `ShowFrame`.
 Tag ids are renumbered in the same order, including characters defined inside sprites. References from `ExportAssets`, `SymbolClass` and other tags are updated. Dependencies of exported characters are treated as used.
-Each `ExportAssets` tag is moved immediately after the last character it exports.
-`DefineFontName` tags are moved directly before their font, and their `fontId` is updated during id renumbering.
+Each `ExportAssets` tag is moved immediately after the last character it exports. Dependencies of exported characters stay before the character in the same frame.
+`DefineFontName` tags are moved directly after their font, and their `fontId` is updated during id renumbering.
 Running the command again does not change the SWF.
 
 After sorting, an information dialog reports how many unused tags were moved to the end of the timeline. The dialog is not shown when no unused tags were found.
+If the file is already sorted, the SWF stays unmodified and a "File is already sorted" dialog is shown.
 
 ## Clone with next highest depth
 

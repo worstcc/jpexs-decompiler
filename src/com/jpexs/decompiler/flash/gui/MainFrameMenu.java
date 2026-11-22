@@ -967,14 +967,20 @@ public abstract class MainFrameMenu implements MenuBuilder {
         if (dialog.showDialog() != AppDialog.OK_OPTION) {
             return;
         }
-        if (swf.sortTagsByMainTimeline(dialog.isMovePlaceObjects())) {
+        boolean changed = swf.sortTagsByMainTimeline(dialog.isMovePlaceObjects());
+        if (changed) {
             mainFrame.getPanel().refreshTree(swf);
             mainFrame.getPanel().repaintTree();
         }
-        int unusedTagCount = swf.getLastSortUnusedTagCount();
-        if (unusedTagCount > 0) {
-            String message = translate("message.sortTags.unusedMoved").replace("%count%", Integer.toString(unusedTagCount));
-            ViewMessages.showMessageDialog(mainFrame.getWindow(), message, translate("message.info"), JOptionPane.INFORMATION_MESSAGE);
+        if (!changed) {
+            ViewMessages.showMessageDialog(mainFrame.getWindow(), translate("message.sortTags.alreadySorted"),
+                    translate("message.info"), JOptionPane.INFORMATION_MESSAGE);
+        } else {
+            int unusedTagCount = swf.getLastSortUnusedTagCount();
+            if (unusedTagCount > 0) {
+                String message = translate("message.sortTags.unusedMoved").replace("%count%", Integer.toString(unusedTagCount));
+                ViewMessages.showMessageDialog(mainFrame.getWindow(), message, translate("message.info"), JOptionPane.INFORMATION_MESSAGE);
+            }
         }
     }
 
