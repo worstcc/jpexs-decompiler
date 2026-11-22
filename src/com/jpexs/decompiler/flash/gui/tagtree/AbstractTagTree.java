@@ -117,6 +117,7 @@ import com.jpexs.decompiler.flash.tags.base.TextTag;
 import com.jpexs.decompiler.flash.tags.gfx.DefineCompactedFont;
 import com.jpexs.decompiler.flash.tags.gfx.DefineExternalSound;
 import com.jpexs.decompiler.flash.tags.gfx.DefineExternalStreamSound;
+import com.jpexs.decompiler.flash.tags.profiles.castlecrashers.PauseSound;
 import com.jpexs.decompiler.flash.timeline.AS2Package;
 import com.jpexs.decompiler.flash.timeline.AS3Package;
 import com.jpexs.decompiler.flash.timeline.Frame;
@@ -432,7 +433,8 @@ public abstract class AbstractTagTree extends JTree {
                 || (t instanceof SoundStreamHeadTag)
                 || (t instanceof SoundStreamHead2Tag)
                 || (t instanceof DefineExternalSound)
-                || (t instanceof DefineExternalStreamSound)) {
+                || (t instanceof DefineExternalStreamSound)
+                || (t instanceof PauseSound)) {
             return TreeNodeType.SOUND;
         }
 
@@ -1087,7 +1089,8 @@ public abstract class AbstractTagTree extends JTree {
             return TreeNodeType.VIDEO_FRAME;
         }
 
-        if ((cl == DefineSoundTag.class) || (cl == SoundStreamHeadTag.class) || (cl == SoundStreamHead2Tag.class)) {
+        if ((cl == DefineSoundTag.class) || (cl == SoundStreamHeadTag.class) || (cl == SoundStreamHead2Tag.class)
+                || (cl == PauseSound.class)) {
             return TreeNodeType.SOUND;
         }
 

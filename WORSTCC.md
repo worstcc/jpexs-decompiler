@@ -102,3 +102,9 @@ The tag list cell renderer installs the desktop text rendering hints before pain
 The background color picked in the SWF preview or player is now stored in the advanced setting `worstccPreviewBackgroundColor` and restored on the next launch.
 
 The setting appears in the **worstcc** tab of the advanced settings as **Preview background color**. When the setting has no value, the preview keeps using the interface default background color.
+
+## Castle Crashers PauseSound tag
+
+The `castle_crashers` SWF profile now decodes unknown tag 142 as `PauseSound`. The first four bytes of the tag data are the referenced sound tag ID in the tag list; the remaining bytes are kept as unknown data, so a save round-trip preserves the payload.
+
+The tag list shows `PauseSound` with the `DefineSound` icon.

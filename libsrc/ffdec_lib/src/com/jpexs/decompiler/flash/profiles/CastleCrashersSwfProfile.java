@@ -12,6 +12,7 @@ import com.jpexs.decompiler.flash.action.profile.castlecrashers.ActionPushGetVar
 import com.jpexs.decompiler.flash.action.profile.castlecrashers.ActionPushSetMember;
 import com.jpexs.decompiler.flash.action.profile.castlecrashers.ActionToBoolean;
 import com.jpexs.decompiler.flash.tags.Tag;
+import com.jpexs.decompiler.flash.tags.profiles.castlecrashers.PauseSound;
 import com.jpexs.decompiler.flash.tags.profiles.castlecrashers.PixlImage;
 import com.jpexs.helpers.ByteArrayRange;
 import java.io.IOException;
@@ -36,6 +37,7 @@ public class CastleCrashersSwfProfile extends AbstractSwfProfile {
     static {
         SUPPORTED_TAGS.put(PixlImage.ID, PixlImage.class);
         SUPPORTED_TAGS.put(PixlImage.ID_INTERNAL, PixlImage.class);
+        SUPPORTED_TAGS.put(PauseSound.ID, PauseSound.class);
     }
 
     public CastleCrashersSwfProfile() {
@@ -46,6 +48,9 @@ public class CastleCrashersSwfProfile extends AbstractSwfProfile {
     public Tag decodeTag(SWFInputStream sis, int tagId, ByteArrayRange data) throws IOException {
         if ((tagId == PixlImage.ID || tagId == PixlImage.ID_INTERNAL) && sis.available() > 0) {
             return new PixlImage(tagId, sis, data);
+        }
+        if (tagId == PauseSound.ID && sis.available() > 0) {
+            return new PauseSound(tagId, sis, data);
         }
         return null;
     }
