@@ -79,3 +79,11 @@ On Linux, the **Use native file dialogs** setting now opens the XDG Desktop Port
 This makes portal backends such as termfilechooser work without `GTK_USE_PORTAL=1`, an `LD_PRELOAD` shim, or a custom `.desktop` file. The AWT `FileDialog` is still used as a fallback when the portal is unavailable.
 
 Open, save, multiple selection and directory selection are supported. File filters are passed to the portal; backends that do not support filters ignore them.
+
+## Create tag from file in classic interface
+
+The **File / Import / Create tag from file...** items now work in the classic menu. They are leaf menu items, like in the ribbon interface, so selecting one opens the **Select tag position** dialog.
+
+## Tag list font smoothing
+
+The tag list cell renderer installs the desktop text rendering hints before painting. Tag list text is now antialiased in the ribbon interface, where the tree uses the basic tree UI instead of the Substance tree UI.

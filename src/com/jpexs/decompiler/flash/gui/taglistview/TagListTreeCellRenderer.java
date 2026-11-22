@@ -41,6 +41,7 @@ import javax.swing.JLabel;
 import javax.swing.JTree;
 import javax.swing.plaf.basic.BasicLabelUI;
 import javax.swing.tree.DefaultTreeCellRenderer;
+import org.pushingpixels.flamingo.internal.utils.RenderingUtils;
 
 /**
  * @author JPEXS
@@ -63,7 +64,10 @@ public class TagListTreeCellRenderer extends DefaultTreeCellRenderer {
 
     @Override
     protected void paintComponent(Graphics g) {
-        super.paintComponent(g);
+        Graphics2D textGraphics = (Graphics2D) g.create();
+        RenderingUtils.installDesktopHints(textGraphics);
+        super.paintComponent(textGraphics);
+        textGraphics.dispose();
 
         if (semiTransparent) {
             if (getIcon() != null) {

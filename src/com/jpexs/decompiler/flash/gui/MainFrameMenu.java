@@ -1581,14 +1581,14 @@ public abstract class MainFrameMenu implements MenuBuilder {
         addMenuItem("/file/import/importXml", translate("menu.file.import.xml"), "importxml32", this::importXmlActionPerformed, PRIORITY_MEDIUM, null, true, null, false);
         
         addMenuItem("/file/import/createTagFromFile", translate("menu.file.import.createTagFromFile"), "import16", null, PRIORITY_MEDIUM, null, false, null, false);
-        addMenuItem("/file/import/createTagFromFile/shape", translate("tag.shape.create"), "importshape16", (ActionEvent e) -> createTagFromFile(DefineShape4Tag.class, TreeNodeType.SHAPE), PRIORITY_MEDIUM, null, false, null, false);
-        addMenuItem("/file/import/createTagFromFile/morphshape", translate("tag.morphshape.create"), "importmorphshape16", (ActionEvent e) -> createTagFromFile(DefineMorphShape2Tag.class, TreeNodeType.MORPH_SHAPE), PRIORITY_MEDIUM, null, false, null, false);
-        addMenuItem("/file/import/createTagFromFile/image", translate("tag.image.create"), "importimage16", (ActionEvent e) -> createTagFromFile(DefineBitsLossless2Tag.class, TreeNodeType.IMAGE), PRIORITY_MEDIUM, null, false, null, false);
-        addMenuItem("/file/import/createTagFromFile/sprite", translate("tag.sprite.create"), "importsprite16", (ActionEvent e) -> createTagFromFile(DefineSpriteTag.class, TreeNodeType.SPRITE), PRIORITY_MEDIUM, null, false, null, false);
-        addMenuItem("/file/import/createTagFromFile/movie", translate("tag.movie.create"), "importmovie16", (ActionEvent e) -> createTagFromFile(DefineVideoStreamTag.class, TreeNodeType.MOVIE), PRIORITY_MEDIUM, null, false, null, false);
-        addMenuItem("/file/import/createTagFromFile/sound", translate("tag.sound.create"), "importsound16", (ActionEvent e) -> createTagFromFile(DefineSoundTag.class, TreeNodeType.SOUND), PRIORITY_MEDIUM, null, false, null, false);
-        addMenuItem("/file/import/createTagFromFile/font", translate("tag.font.create"), "importfont16", (ActionEvent e) -> createTagFromFile(DefineFont3Tag.class, TreeNodeType.FONT), PRIORITY_MEDIUM, null, false, null, false);
-        addMenuItem("/file/import/createTagFromFile/binaryData", translate("tag.binaryData.create"), "importbinarydata16", (ActionEvent e) -> createTagFromFile(DefineBinaryDataTag.class, TreeNodeType.BINARY_DATA), PRIORITY_MEDIUM, null, false, null, false);
+        addMenuItem("/file/import/createTagFromFile/shape", translate("tag.shape.create"), "importshape16", (ActionEvent e) -> createTagFromFile(DefineShape4Tag.class, TreeNodeType.SHAPE), PRIORITY_MEDIUM, null, true, null, false);
+        addMenuItem("/file/import/createTagFromFile/morphshape", translate("tag.morphshape.create"), "importmorphshape16", (ActionEvent e) -> createTagFromFile(DefineMorphShape2Tag.class, TreeNodeType.MORPH_SHAPE), PRIORITY_MEDIUM, null, true, null, false);
+        addMenuItem("/file/import/createTagFromFile/image", translate("tag.image.create"), "importimage16", (ActionEvent e) -> createTagFromFile(DefineBitsLossless2Tag.class, TreeNodeType.IMAGE), PRIORITY_MEDIUM, null, true, null, false);
+        addMenuItem("/file/import/createTagFromFile/sprite", translate("tag.sprite.create"), "importsprite16", (ActionEvent e) -> createTagFromFile(DefineSpriteTag.class, TreeNodeType.SPRITE), PRIORITY_MEDIUM, null, true, null, false);
+        addMenuItem("/file/import/createTagFromFile/movie", translate("tag.movie.create"), "importmovie16", (ActionEvent e) -> createTagFromFile(DefineVideoStreamTag.class, TreeNodeType.MOVIE), PRIORITY_MEDIUM, null, true, null, false);
+        addMenuItem("/file/import/createTagFromFile/sound", translate("tag.sound.create"), "importsound16", (ActionEvent e) -> createTagFromFile(DefineSoundTag.class, TreeNodeType.SOUND), PRIORITY_MEDIUM, null, true, null, false);
+        addMenuItem("/file/import/createTagFromFile/font", translate("tag.font.create"), "importfont16", (ActionEvent e) -> createTagFromFile(DefineFont3Tag.class, TreeNodeType.FONT), PRIORITY_MEDIUM, null, true, null, false);
+        addMenuItem("/file/import/createTagFromFile/binaryData", translate("tag.binaryData.create"), "importbinarydata16", (ActionEvent e) -> createTagFromFile(DefineBinaryDataTag.class, TreeNodeType.BINARY_DATA), PRIORITY_MEDIUM, null, true, null, false);
         
         finishMenu("/file/import/createTagFromFile");                
         
