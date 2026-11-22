@@ -24,18 +24,24 @@ import java.awt.FileDialog;
 import java.awt.Frame;
 import java.awt.Window;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileFilter;
 
 /**
- * File chooser abstraction backed by either a native {@link FileDialog} or a
- * Swing {@link JFileChooser}.
+ * File chooser abstraction backed by the XDG Desktop Portal on Linux, a native
+ * {@link FileDialog} on other systems, or a Swing {@link JFileChooser}.
  *
  * @author JPEXS
  */
 public class FileChooser {
+
+    private static final Logger logger = Logger.getLogger(FileChooser.class.getName());
 
     private final JFileChooser swingChooser;
 
@@ -154,10 +160,23 @@ public class FileChooser {
     }
 
     private int showDialog(Component parent, int mode) {
-        if (Configuration.useNativeFileDialogs.get() && supportsNativeDialog()) {
-            return showNativeDialog(parent, mode);
+        if (Configuration.useNativeFileDialogs.get()) {
+            if (portalSupports(mode) && DesktopPortalFileChooser.isAvailable()) {
+                try {
+                    return showPortalDialog(parent, mode);
+                } catch (DesktopPortalFileChooser.PortalException ex) {
+                    logger.log(Level.WARNING, "XDG desktop portal file chooser failed, using fallback", ex);
+                }
+            }
+            if (supportsNativeDialog()) {
+                return showNativeDialog(parent, mode);
+            }
         }
 
+        return showSwingDialog(parent, mode);
+    }
+
+    private int showSwingDialog(Component parent, int mode) {
         int result = mode == FileDialog.LOAD
                 ? swingChooser.showOpenDialog(parent)
                 : swingChooser.showSaveDialog(parent);
@@ -171,6 +190,51 @@ public class FileChooser {
             currentDirectory = swingChooser.getCurrentDirectory();
         }
         return result;
+    }
+
+    private boolean portalSupports(int mode) {
+        return fileSelectionMode == JFileChooser.FILES_ONLY
+                || (mode == FileDialog.LOAD && fileSelectionMode == JFileChooser.DIRECTORIES_ONLY);
+    }
+
+    private int showPortalDialog(Component parent, int mode)
+            throws DesktopPortalFileChooser.PortalException {
+        boolean directory = fileSelectionMode == JFileChooser.DIRECTORIES_ONLY;
+        File initialDirectory = currentDirectory;
+        File initialFile = selectedFile;
+        if (selectedFile != null) {
+            if (directory && selectedFile.isDirectory()) {
+                initialDirectory = selectedFile;
+                initialFile = null;
+            } else {
+                File parentDirectory = selectedFile.getParentFile();
+                if (parentDirectory != null) {
+                    initialDirectory = parentDirectory;
+                }
+            }
+        }
+        List<FileFilter> filters = new ArrayList<>();
+        for (FileFilter filter : swingChooser.getChoosableFileFilters()) {
+            filters.add(filter);
+        }
+        if (swingChooser.isAcceptAllFileFilterUsed()) {
+            filters.add(swingChooser.getAcceptAllFileFilter());
+        }
+
+        List<File> files = DesktopPortalFileChooser.showFileDialog(parent, mode, dialogTitle,
+                initialDirectory, initialFile, multiSelectionEnabled, directory, filters);
+        if (files == null || files.isEmpty()) {
+            selectedFile = null;
+            selectedFiles = new File[0];
+            return JFileChooser.CANCEL_OPTION;
+        }
+
+        selectedFiles = files.toArray(new File[0]);
+        selectedFile = selectedFiles[0];
+        currentDirectory = selectedFile.isDirectory()
+                ? selectedFile
+                : selectedFile.getParentFile();
+        return JFileChooser.APPROVE_OPTION;
     }
 
     private boolean supportsNativeDialog() {

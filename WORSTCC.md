@@ -63,3 +63,11 @@ FFDec now enables font antialiasing itself. `Main` sets `awt.useSystemAAFontSett
 
 Linux launchers no longer need `-Dawt.useSystemAAFontSettings=on`. The `FFDEC_JVM_OPTS` defaults only keep the RAM and G1 GC options.
 An explicit `-Dawt.useSystemAAFontSettings=off` still disables antialiasing, because the code only sets the property when it is undefined.
+
+## XDG Desktop Portal file dialogs
+
+On Linux, the **Use native file dialogs** setting now opens the XDG Desktop Portal `org.freedesktop.portal.FileChooser` directly over D-Bus.
+
+This makes portal backends such as termfilechooser work without `GTK_USE_PORTAL=1`, an `LD_PRELOAD` shim, or a custom `.desktop` file. The AWT `FileDialog` is still used as a fallback when the portal is unavailable.
+
+Open, save, multiple selection and directory selection are supported. File filters are passed to the portal; backends that do not support filters ignore them.
