@@ -6045,6 +6045,12 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
      * @return Duplicate to master pairs
      */
     private List<Map.Entry<CharacterTag, CharacterTag>> findDuplicateCharacterTags() {
+        Set<Integer> linkedCharacterIds = new HashSet<>();
+        for (Tag tag : tags) {
+            if (tag instanceof ExportAssetsTag) {
+                linkedCharacterIds.addAll(((ExportAssetsTag) tag).tags);
+            }
+        }
         Map<String, CharacterTag> masters = new LinkedHashMap<>();
         List<Map.Entry<CharacterTag, CharacterTag>> duplicates = new ArrayList<>();
         for (Tag tag : tags) {
@@ -6052,7 +6058,7 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
                 continue;
             }
             CharacterTag characterTag = (CharacterTag) tag;
-            if (characterTag.getCharacterId() < 0) {
+            if (characterTag.getCharacterId() < 0 || linkedCharacterIds.contains(characterTag.getCharacterId())) {
                 continue;
             }
             String signature = getCharacterTagSignature(characterTag);

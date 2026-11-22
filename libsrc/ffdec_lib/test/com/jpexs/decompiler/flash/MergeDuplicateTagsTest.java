@@ -18,6 +18,7 @@ package com.jpexs.decompiler.flash;
 
 import com.jpexs.decompiler.flash.tags.DefineBinaryDataTag;
 import com.jpexs.decompiler.flash.tags.DefineSpriteTag;
+import com.jpexs.decompiler.flash.tags.ExportAssetsTag;
 import com.jpexs.decompiler.flash.tags.PlaceObject2Tag;
 import com.jpexs.decompiler.flash.tags.ShowFrameTag;
 import com.jpexs.helpers.ByteArrayRange;
@@ -75,6 +76,44 @@ public class MergeDuplicateTagsTest {
         Assert.assertNotNull(swf.getCharacter(1));
         Assert.assertNull(swf.getCharacter(2));
         Assert.assertEquals(placement.getCharacterId(), 1);
+        Assert.assertTrue(swf.mergeDuplicateTags().isEmpty());
+    }
+
+    @Test
+    public void doesNotMergeExportedCharacterTags() {
+        SWF swf = new SWF();
+        binaryData(swf, 1, (byte) 1);
+        binaryData(swf, 2, (byte) 1);
+        ExportAssetsTag exports = new ExportAssetsTag(swf);
+        exports.tags.add(2);
+        exports.names.add("exported");
+        swf.addTag(exports);
+        swf.addTag(new ShowFrameTag(swf));
+
+        Assert.assertTrue(swf.mergeDuplicateTags().isEmpty());
+        Assert.assertNotNull(swf.getCharacter(1));
+        Assert.assertNotNull(swf.getCharacter(2));
+    }
+
+    @Test
+    public void mergesNonExportedDuplicatesAndKeepsExportedTags() {
+        SWF swf = new SWF();
+        binaryData(swf, 1, (byte) 1);
+        binaryData(swf, 2, (byte) 1);
+        binaryData(swf, 3, (byte) 1);
+        ExportAssetsTag exports = new ExportAssetsTag(swf);
+        exports.tags.add(3);
+        exports.names.add("exported");
+        swf.addTag(exports);
+        swf.addTag(new ShowFrameTag(swf));
+
+        List<SWF.MergedDuplicateTagGroup> groups = swf.mergeDuplicateTags();
+        Assert.assertEquals(groups.size(), 1);
+        Assert.assertEquals(groups.get(0).getMasterId(), 1);
+        Assert.assertEquals(groups.get(0).getDuplicateIds(), Arrays.asList(2));
+        Assert.assertNotNull(swf.getCharacter(1));
+        Assert.assertNull(swf.getCharacter(2));
+        Assert.assertNotNull(swf.getCharacter(3));
         Assert.assertTrue(swf.mergeDuplicateTags().isEmpty());
     }
 

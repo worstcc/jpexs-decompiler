@@ -27,6 +27,8 @@ The **worstcc** menu contains **Merge duplicate tags** below **Sort tags**. The 
 
 **Merge duplicate tags** scans character definition tags for identical content. The first tag in the tag list is kept as the master. Every later tag with the same content is removed, and all references to its character id are changed to the master's character id.
 
+Character ids referenced by `ExportAssets` tags are excluded from merging. Exported characters keep their own definition even when their content is identical to another character.
+
 The scan repeats until no identical tags remain, because merging a character can make its parents identical. Running the command again does not change the SWF.
 
 After processing, an information dialog reports how many duplicate tags were merged and how many bytes were freed, and lists each consolidated group as `<removed ids> -> <master tag type> <master id>`, or shows "No duplicate tags found".
