@@ -233,7 +233,7 @@ public class AdvancedSettingsDialog extends AppDialog {
 
         getCategories(hilightBackgroundColorHex, hilightForegroundColorHex, allComponentsMap, categoryCounts, filter, titleToNameMap, labelsMap, componentsMap, tabs, skinComboBox, getResourceBundle());
 
-        String[] catOrder = new String[]{"ui", "display", "decompilation", "script", "format", "export", "import", "paths", "limit", "update", "debug", "other"};
+        String[] catOrder = new String[]{"ui", "display", "decompilation", "script", "format", "export", "import", "paths", "limit", "update", "debug", "other", "worstcc"};
 
         for (String cat : catOrder) {
             if (!tabs.containsKey(cat)) {

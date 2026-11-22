@@ -5678,6 +5678,39 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
         return lastSortUnusedTagCount;
     }
 
+    /**
+     * Sets hasEndTag on all DefineSprite tags, including sprites nested inside
+     * other sprites.
+     *
+     * @return Number of modified sprite tags
+     */
+    public int setHasEndTagForSprites() {
+        int changed;
+        synchronized (this) {
+            changed = setHasEndTagForSprites(tags);
+        }
+        if (changed > 0) {
+            setModified(true);
+        }
+        return changed;
+    }
+
+    private int setHasEndTagForSprites(Iterable<Tag> tagList) {
+        int changed = 0;
+        for (Tag tag : tagList) {
+            if (tag instanceof DefineSpriteTag) {
+                DefineSpriteTag sprite = (DefineSpriteTag) tag;
+                if (!sprite.hasEndTag) {
+                    sprite.hasEndTag = true;
+                    sprite.setModified(true);
+                    changed++;
+                }
+                changed += setHasEndTagForSprites(sprite.getTags());
+            }
+        }
+        return changed;
+    }
+
     public boolean sortTagsByMainTimeline() {
         return sortTagsByMainTimeline(false);
     }

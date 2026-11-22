@@ -20,6 +20,7 @@ import com.jpexs.decompiler.flash.ReadOnlyTagList;
 import com.jpexs.decompiler.flash.SWF;
 import com.jpexs.decompiler.flash.SWFInputStream;
 import com.jpexs.decompiler.flash.SWFOutputStream;
+import com.jpexs.decompiler.flash.configuration.Configuration;
 import com.jpexs.decompiler.flash.exporters.commonshape.ExportRectangle;
 import com.jpexs.decompiler.flash.exporters.commonshape.Matrix;
 import com.jpexs.decompiler.flash.exporters.commonshape.SVGExporter;
@@ -103,6 +104,7 @@ public class DefineSpriteTag extends DrawableTag implements Timelined {
         super(swf, ID, NAME, null);
         spriteId = swf.getNextCharacterId();
         subTags = new ArrayList<>();
+        hasEndTag = Configuration.worstccSetHasEndTag.get();
     }
 
     /**

@@ -33,6 +33,14 @@ The scan repeats until no identical tags remain, because merging a character can
 
 After processing, an information dialog reports how many duplicate tags were merged and how many bytes were freed, and lists each consolidated group as `<removed ids> -> <master tag type> <master id>`, or shows "No duplicate tags found".
 
+## Set hasEndTag for sprites
+
+The **worstcc** menu contains **Set hasEndTag for sprites** below **Merge duplicate tags**. The item is disabled when no SWF is selected.
+
+**Set hasEndTag for sprites** sets `hasEndTag` to `true` on every `DefineSprite` tag, including sprites nested inside other sprites. It reports how many sprite tags were changed, or that all sprite tags already had the attribute set.
+
+Advanced settings contain a **worstcc** tab with **Set hasEndTag to true for sprites by default** (`worstccSetHasEndTag`), enabled by default. New sprites get `hasEndTag` set to `true` when this setting is enabled.
+
 ## Clone with next highest depth
 
 Right-click context menu on `PlaceObject` tags now offers **Clone with next highest depth**.

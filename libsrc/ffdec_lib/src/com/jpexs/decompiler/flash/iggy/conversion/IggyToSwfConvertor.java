@@ -163,7 +163,9 @@ public class IggyToSwfConvertor {
             } catch (IOException ex) {
                 throw new IllegalArgumentException("Invalid Iggy sprite timeline", ex);
             }
-            sprite.addTag(new EndTag(swf));
+            if (!sprite.hasEndTag) {
+                sprite.addTag(new EndTag(swf));
+            }
             sprite.setModified(true);
             swf.addTag(sprite);
             exportedIds.add(sprite.spriteId);

@@ -1027,6 +1027,27 @@ public abstract class MainFrameMenu implements MenuBuilder {
                 translate("message.info"), JOptionPane.INFORMATION_MESSAGE);
     }
 
+    protected void setHasEndTagForSpritesActionPerformed(ActionEvent evt) {
+        SWF swf = mainFrame.getPanel().getCurrentSwf();
+        if (swf == null) {
+            return;
+        }
+        int changed = swf.setHasEndTagForSprites();
+        if (changed > 0) {
+            mainFrame.getPanel().refreshTree(swf);
+            mainFrame.getPanel().repaintTree();
+        }
+        String message;
+        if (changed > 0) {
+            message = translate("message.setHasEndTagForSprites.done")
+                    .replace("%count%", Integer.toString(changed));
+        } else {
+            message = translate("message.setHasEndTagForSprites.none");
+        }
+        ViewMessages.showMessageDialog(mainFrame.getWindow(), message,
+                translate("message.info"), JOptionPane.INFORMATION_MESSAGE);
+    }
+
     protected void aiStudioActionPerformed(ActionEvent evt) {
         SWF swf = mainFrame.getPanel().getCurrentSwf();
         String swfTitle = swf == null ? "" : swf.getTitleOrShortFileName();
@@ -1326,6 +1347,7 @@ public abstract class MainFrameMenu implements MenuBuilder {
         setMenuEnabled("/file/open", !isWorking);
         setMenuEnabled("/worstcc/sortTags", swfSelected && !isWorking);
         setMenuEnabled("/worstcc/mergeDuplicateTags", swfSelected && !isWorking);
+        setMenuEnabled("/worstcc/setHasEndTagForSprites", swfSelected && !isWorking);
         setMenuEnabled("_/save", openableSelected && !isWorking && swfModified);
         setMenuEnabled("/file/save", openableSelected && !isWorking && swfModified);
         setMenuEnabled("_/saveAs", openableSelected && !isWorking);
@@ -1740,6 +1762,7 @@ public abstract class MainFrameMenu implements MenuBuilder {
         addMenuItem("/worstcc", translate("menu.worstcc"), null, null, 0, null, false, null, false);
         addMenuItem("/worstcc/sortTags", translate("menu.worstcc.sortTags"), "sort16", this::sortTagsActionPerformed, PRIORITY_TOP, null, true, null, false);
         addMenuItem("/worstcc/mergeDuplicateTags", translate("menu.worstcc.mergeDuplicateTags"), "clean16", this::mergeDuplicateTagsActionPerformed, PRIORITY_TOP, null, true, null, false);
+        addMenuItem("/worstcc/setHasEndTagForSprites", translate("menu.worstcc.setHasEndTagForSprites"), "apply16", this::setHasEndTagForSpritesActionPerformed, PRIORITY_TOP, null, true, null, false);
         finishMenu("/worstcc");
 
         setMenuChecked("/settings/autoDeobfuscation", Configuration.autoDeobfuscate.get());

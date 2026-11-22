@@ -1335,6 +1335,10 @@ public final class Configuration {
     @ConfigurationCategory("deobfuscation")
     public static ConfigurationItem<Boolean> deobfuscateAs12RemoveGlobalDebugResolve = null;
 
+    @ConfigurationDefaultBoolean(true)
+    @ConfigurationCategory("worstcc")
+    public static ConfigurationItem<Boolean> worstccSetHasEndTag = null;
+
     private static Map<String, String> configurationDescriptions = new LinkedHashMap<>();
     private static Map<String, String> configurationTitles = new LinkedHashMap<>();
 
