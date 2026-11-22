@@ -984,6 +984,49 @@ public abstract class MainFrameMenu implements MenuBuilder {
         }
     }
 
+    protected void mergeDuplicateTagsActionPerformed(ActionEvent evt) {
+        SWF swf = mainFrame.getPanel().getCurrentSwf();
+        if (swf == null) {
+            return;
+        }
+        List<SWF.MergedDuplicateTagGroup> groups = swf.mergeDuplicateTags();
+        int removedCount = 0;
+        long removedBytes = 0;
+        StringBuilder details = new StringBuilder();
+        for (SWF.MergedDuplicateTagGroup group : groups) {
+            removedCount += group.getRemovedCount();
+            removedBytes += group.getRemovedBytes();
+            StringBuilder ids = new StringBuilder();
+            for (int id : group.getDuplicateIds()) {
+                if (ids.length() > 0) {
+                    ids.append(',');
+                }
+                ids.append(id);
+            }
+            if (details.length() > 0) {
+                details.append("<br>");
+            }
+            details.append(ids).append(" -&gt; ")
+                    .append(Helper.escapeHTML(group.getTagType()))
+                    .append(' ').append(group.getMasterId());
+        }
+        if (removedCount > 0) {
+            mainFrame.getPanel().refreshTree(swf);
+            mainFrame.getPanel().repaintTree();
+        }
+        String message;
+        if (removedCount > 0) {
+            message = translate("message.mergeDuplicateTags.removed")
+                    .replace("%count%", Integer.toString(removedCount))
+                    .replace("%bytes%", Long.toString(removedBytes));
+            message = "<html>" + message + "<br>" + details + "</html>";
+        } else {
+            message = translate("message.mergeDuplicateTags.none");
+        }
+        ViewMessages.showMessageDialog(mainFrame.getWindow(), message,
+                translate("message.info"), JOptionPane.INFORMATION_MESSAGE);
+    }
+
     protected void aiStudioActionPerformed(ActionEvent evt) {
         SWF swf = mainFrame.getPanel().getCurrentSwf();
         String swfTitle = swf == null ? "" : swf.getTitleOrShortFileName();
@@ -1282,6 +1325,7 @@ public abstract class MainFrameMenu implements MenuBuilder {
         setMenuEnabled("_/open", !isWorking);
         setMenuEnabled("/file/open", !isWorking);
         setMenuEnabled("/worstcc/sortTags", swfSelected && !isWorking);
+        setMenuEnabled("/worstcc/mergeDuplicateTags", swfSelected && !isWorking);
         setMenuEnabled("_/save", openableSelected && !isWorking && swfModified);
         setMenuEnabled("/file/save", openableSelected && !isWorking && swfModified);
         setMenuEnabled("_/saveAs", openableSelected && !isWorking);
@@ -1695,6 +1739,7 @@ public abstract class MainFrameMenu implements MenuBuilder {
         //worstcc
         addMenuItem("/worstcc", translate("menu.worstcc"), null, null, 0, null, false, null, false);
         addMenuItem("/worstcc/sortTags", translate("menu.worstcc.sortTags"), "sort16", this::sortTagsActionPerformed, PRIORITY_TOP, null, true, null, false);
+        addMenuItem("/worstcc/mergeDuplicateTags", translate("menu.worstcc.mergeDuplicateTags"), "clean16", this::mergeDuplicateTagsActionPerformed, PRIORITY_TOP, null, true, null, false);
         finishMenu("/worstcc");
 
         setMenuChecked("/settings/autoDeobfuscation", Configuration.autoDeobfuscate.get());

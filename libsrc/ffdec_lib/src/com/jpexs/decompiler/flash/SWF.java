@@ -205,6 +205,7 @@ import java.security.InvalidAlgorithmParameterException;
 import java.security.InvalidKeyException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -5892,6 +5893,220 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
             return true;
         }
         return false;
+    }
+
+    /**
+     * A group of duplicate character tags merged into one master tag.
+     */
+    public static final class MergedDuplicateTagGroup {
+
+        private final String tagType;
+        private final int masterId;
+        private final List<Integer> duplicateIds;
+        private final long removedBytes;
+
+        private MergedDuplicateTagGroup(String tagType, int masterId, List<Integer> duplicateIds, long removedBytes) {
+            this.tagType = tagType;
+            this.masterId = masterId;
+            this.duplicateIds = new ArrayList<>(duplicateIds);
+            Collections.sort(this.duplicateIds);
+            this.removedBytes = removedBytes;
+        }
+
+        /**
+         * Gets the master tag type name.
+         *
+         * @return Tag type name
+         */
+        public String getTagType() {
+            return tagType;
+        }
+
+        /**
+         * Gets the master character id.
+         *
+         * @return Master character id
+         */
+        public int getMasterId() {
+            return masterId;
+        }
+
+        /**
+         * Gets the character ids that were removed.
+         *
+         * @return Removed character ids
+         */
+        public List<Integer> getDuplicateIds() {
+            return new ArrayList<>(duplicateIds);
+        }
+
+        /**
+         * Gets the number of removed duplicate tags.
+         *
+         * @return Removed duplicate tag count
+         */
+        public int getRemovedCount() {
+            return duplicateIds.size();
+        }
+
+        /**
+         * Gets the serialized size of the removed tags in bytes.
+         *
+         * @return Removed bytes
+         */
+        public long getRemovedBytes() {
+            return removedBytes;
+        }
+    }
+
+    /**
+     * Merges identical character tags. The first tag in the tag list is kept
+     * as the master. References to duplicate tags are replaced with the
+     * master's character id and the duplicate tags are removed.
+     *
+     * @return Merge groups
+     */
+    public synchronized List<MergedDuplicateTagGroup> mergeDuplicateTags() {
+        Map<CharacterTag, CharacterTag> mergedInto = new IdentityHashMap<>();
+        List<Map.Entry<CharacterTag, CharacterTag>> mergeEvents = new ArrayList<>();
+        while (true) {
+            List<Map.Entry<CharacterTag, CharacterTag>> duplicates = findDuplicateCharacterTags();
+            if (duplicates.isEmpty()) {
+                break;
+            }
+            for (Map.Entry<CharacterTag, CharacterTag> entry : duplicates) {
+                CharacterTag duplicate = entry.getKey();
+                CharacterTag master = entry.getValue();
+                int duplicateId = duplicate.getCharacterId();
+                int masterId = master.getCharacterId();
+                removeTag(duplicate);
+                if (duplicateId != masterId) {
+                    replaceCharacterDeep(this, duplicateId, masterId);
+                }
+                mergedInto.put(duplicate, master);
+                mergeEvents.add(new AbstractMap.SimpleImmutableEntry<>(duplicate, master));
+            }
+        }
+        if (mergeEvents.isEmpty()) {
+            return new ArrayList<>();
+        }
+        assignExportNamesToSymbols();
+        assignClassesToSymbols();
+        clearImageCache();
+        clearShapeCache();
+        updateCharacters();
+        dependentCharacters = null;
+        dependentFrames = null;
+        dependentClassFrames = null;
+        resetTimelinesForSort(this, new HashSet<>());
+        setModified(true);
+
+        Map<CharacterTag, List<Integer>> groupedIds = new LinkedHashMap<>();
+        Map<CharacterTag, Long> groupedBytes = new LinkedHashMap<>();
+        for (Map.Entry<CharacterTag, CharacterTag> event : mergeEvents) {
+            CharacterTag duplicate = event.getKey();
+            CharacterTag master = event.getValue();
+            Set<CharacterTag> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+            while (mergedInto.containsKey(master) && visited.add(master)) {
+                master = mergedInto.get(master);
+            }
+            groupedIds.computeIfAbsent(master, key -> new ArrayList<>()).add(duplicate.getCharacterId());
+            groupedBytes.merge(master, (long) getTagSerializedSize(duplicate), Long::sum);
+        }
+        List<MergedDuplicateTagGroup> groups = new ArrayList<>();
+        for (Map.Entry<CharacterTag, List<Integer>> entry : groupedIds.entrySet()) {
+            CharacterTag master = entry.getKey();
+            groups.add(new MergedDuplicateTagGroup(master.getTagName(), master.getCharacterId(),
+                    entry.getValue(), groupedBytes.get(master)));
+        }
+        return groups;
+    }
+
+    /**
+     * Gets the serialized size of a tag including its header.
+     *
+     * @param tag Tag
+     * @return Size in bytes
+     */
+    private static int getTagSerializedSize(Tag tag) {
+        try {
+            int dataLength = tag.getData().length;
+            int headerLength = (dataLength <= 62 && !tag.forceWriteAsLong) ? 2 : 6;
+            return dataLength + headerLength;
+        } catch (RuntimeException ex) {
+            return 0;
+        }
+    }
+
+    /**
+     * Finds character tags with identical content. The first tag in the tag
+     * list is the master for each group.
+     *
+     * @return Duplicate to master pairs
+     */
+    private List<Map.Entry<CharacterTag, CharacterTag>> findDuplicateCharacterTags() {
+        Map<String, CharacterTag> masters = new LinkedHashMap<>();
+        List<Map.Entry<CharacterTag, CharacterTag>> duplicates = new ArrayList<>();
+        for (Tag tag : tags) {
+            if (!(tag instanceof CharacterTag)) {
+                continue;
+            }
+            CharacterTag characterTag = (CharacterTag) tag;
+            if (characterTag.getCharacterId() < 0) {
+                continue;
+            }
+            String signature = getCharacterTagSignature(characterTag);
+            if (signature == null) {
+                continue;
+            }
+            CharacterTag master = masters.get(signature);
+            if (master == null) {
+                masters.put(signature, characterTag);
+            } else if (master != characterTag) {
+                duplicates.add(new AbstractMap.SimpleImmutableEntry<>(characterTag, master));
+            }
+        }
+        return duplicates;
+    }
+
+    /**
+     * Computes a content signature for a character tag. The character id is
+     * excluded from the signature because duplicate tags have different ids.
+     *
+     * @param characterTag Character tag
+     * @return Signature or null when the tag cannot be serialized
+     */
+    private String getCharacterTagSignature(CharacterTag characterTag) {
+        int characterId = characterTag.getCharacterId();
+        byte[] data;
+        try {
+            characterTag.setCharacterId(0);
+            data = characterTag.getData();
+        } catch (RuntimeException ex) {
+            return null;
+        } finally {
+            characterTag.setCharacterId(characterId);
+        }
+        if (data == null) {
+            return null;
+        }
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            digest.update((byte) (characterTag.getId() & 0xff));
+            digest.update((byte) ((characterTag.getId() >> 8) & 0xff));
+            digest.update((byte) ((characterTag.getId() >> 16) & 0xff));
+            digest.update((byte) ((characterTag.getId() >> 24) & 0xff));
+            digest.update(data);
+            byte[] hash = digest.digest();
+            StringBuilder signature = new StringBuilder(hash.length * 2);
+            for (byte b : hash) {
+                signature.append(Character.forDigit((b >> 4) & 0xf, 16));
+                signature.append(Character.forDigit(b & 0xf, 16));
+            }
+            return signature.toString();
+        } catch (NoSuchAlgorithmException ex) {
+            throw new Error(ex);
+        }
     }
 
     /**

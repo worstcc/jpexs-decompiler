@@ -21,6 +21,16 @@ Running the command again does not change the SWF.
 After sorting, an information dialog reports how many unused tags were moved to the end of the timeline. The dialog is not shown when no unused tags were found.
 If the file is already sorted, the SWF stays unmodified and a "File is already sorted" dialog is shown.
 
+## Merge duplicate tags
+
+The **worstcc** menu contains **Merge duplicate tags** below **Sort tags**. The item is disabled when no SWF is selected.
+
+**Merge duplicate tags** scans character definition tags for identical content. The first tag in the tag list is kept as the master. Every later tag with the same content is removed, and all references to its character id are changed to the master's character id.
+
+The scan repeats until no identical tags remain, because merging a character can make its parents identical. Running the command again does not change the SWF.
+
+After processing, an information dialog reports how many duplicate tags were merged and how many bytes were freed, and lists each consolidated group as `<removed ids> -> <master tag type> <master id>`, or shows "No duplicate tags found".
+
 ## Clone with next highest depth
 
 Right-click context menu on `PlaceObject` tags now offers **Clone with next highest depth**.
