@@ -33,9 +33,17 @@ The scan repeats until no identical tags remain, because merging a character can
 
 After processing, an information dialog reports how many duplicate tags were merged and how many bytes were freed, and lists each consolidated group as `<removed ids> -> <master tag type> <master id>`, or shows "No duplicate tags found".
 
+## Cleanup tag list
+
+The **worstcc** menu contains **Cleanup tag list** between **Merge duplicate tags** and **Set hasEndTag for sprites**. The item is disabled when no SWF is selected.
+
+**Cleanup tag list** removes all `SoundStreamHead2` tags and duplicate `ExportAssets` tags. A duplicate `ExportAssets` tag has the same character ids and export names as an earlier tag; only the first tag is kept. Blank `ExportAssets` tags are duplicates of each other. The scan includes tags nested inside sprites.
+
+After processing, an information dialog reports how many tags were removed, how many bytes were freed, and the counts by tag type, or shows "No tags to clean".
+
 ## Set hasEndTag for sprites
 
-The **worstcc** menu contains **Set hasEndTag for sprites** below **Merge duplicate tags**. The item is disabled when no SWF is selected.
+The **worstcc** menu contains **Set hasEndTag for sprites** below **Cleanup tag list**. The item is disabled when no SWF is selected.
 
 **Set hasEndTag for sprites** sets `hasEndTag` to `true` on every `DefineSprite` tag, including sprites nested inside other sprites. It reports how many sprite tags were changed, or that all sprite tags already had the attribute set.
 

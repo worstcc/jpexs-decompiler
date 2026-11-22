@@ -1027,6 +1027,31 @@ public abstract class MainFrameMenu implements MenuBuilder {
                 translate("message.info"), JOptionPane.INFORMATION_MESSAGE);
     }
 
+    protected void cleanupTagListActionPerformed(ActionEvent evt) {
+        SWF swf = mainFrame.getPanel().getCurrentSwf();
+        if (swf == null) {
+            return;
+        }
+        SWF.CleanupTagListResult result = swf.cleanupTagList();
+        if (result.getRemovedCount() > 0) {
+            mainFrame.getPanel().refreshTree(swf);
+            mainFrame.getPanel().repaintTree();
+        }
+        String message;
+        if (result.getRemovedCount() > 0) {
+            message = translate("message.cleanupTagList.done")
+                    .replace("%count%", Integer.toString(result.getRemovedCount()))
+                    .replace("%bytes%", Long.toString(result.getRemovedBytes()))
+                    .replace("%exports%", Integer.toString(result.getRemovedDuplicateExportAssetsCount()))
+                    .replace("%sounds%", Integer.toString(result.getRemovedSoundStreamHead2Count()));
+            message = "<html>" + message + "</html>";
+        } else {
+            message = translate("message.cleanupTagList.none");
+        }
+        ViewMessages.showMessageDialog(mainFrame.getWindow(), message,
+                translate("message.info"), JOptionPane.INFORMATION_MESSAGE);
+    }
+
     protected void setHasEndTagForSpritesActionPerformed(ActionEvent evt) {
         SWF swf = mainFrame.getPanel().getCurrentSwf();
         if (swf == null) {
@@ -1347,6 +1372,7 @@ public abstract class MainFrameMenu implements MenuBuilder {
         setMenuEnabled("/file/open", !isWorking);
         setMenuEnabled("/worstcc/sortTags", swfSelected && !isWorking);
         setMenuEnabled("/worstcc/mergeDuplicateTags", swfSelected && !isWorking);
+        setMenuEnabled("/worstcc/cleanupTagList", swfSelected && !isWorking);
         setMenuEnabled("/worstcc/setHasEndTagForSprites", swfSelected && !isWorking);
         setMenuEnabled("_/save", openableSelected && !isWorking && swfModified);
         setMenuEnabled("/file/save", openableSelected && !isWorking && swfModified);
@@ -1762,6 +1788,7 @@ public abstract class MainFrameMenu implements MenuBuilder {
         addMenuItem("/worstcc", translate("menu.worstcc"), null, null, 0, null, false, null, false);
         addMenuItem("/worstcc/sortTags", translate("menu.worstcc.sortTags"), "sort16", this::sortTagsActionPerformed, PRIORITY_TOP, null, true, null, false);
         addMenuItem("/worstcc/mergeDuplicateTags", translate("menu.worstcc.mergeDuplicateTags"), "clean16", this::mergeDuplicateTagsActionPerformed, PRIORITY_TOP, null, true, null, false);
+        addMenuItem("/worstcc/cleanupTagList", translate("menu.worstcc.cleanupTagList"), "clean16", this::cleanupTagListActionPerformed, PRIORITY_TOP, null, true, null, false);
         addMenuItem("/worstcc/setHasEndTagForSprites", translate("menu.worstcc.setHasEndTagForSprites"), "apply16", this::setHasEndTagForSpritesActionPerformed, PRIORITY_TOP, null, true, null, false);
         finishMenu("/worstcc");
 

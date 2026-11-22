@@ -120,6 +120,7 @@ import com.jpexs.decompiler.flash.tags.MetadataTag;
 import com.jpexs.decompiler.flash.tags.ProtectTag;
 import com.jpexs.decompiler.flash.tags.SetBackgroundColorTag;
 import com.jpexs.decompiler.flash.tags.ShowFrameTag;
+import com.jpexs.decompiler.flash.tags.SoundStreamHead2Tag;
 import com.jpexs.decompiler.flash.tags.SymbolClassTag;
 import com.jpexs.decompiler.flash.tags.Tag;
 import com.jpexs.decompiler.flash.tags.TagStub;
@@ -5709,6 +5710,128 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
             }
         }
         return changed;
+    }
+
+    /**
+     * Result of the tag list cleanup.
+     */
+    public static final class CleanupTagListResult {
+
+        private final int removedDuplicateExportAssetsCount;
+        private final int removedSoundStreamHead2Count;
+        private final long removedBytes;
+
+        private CleanupTagListResult(int removedDuplicateExportAssetsCount, int removedSoundStreamHead2Count, long removedBytes) {
+            this.removedDuplicateExportAssetsCount = removedDuplicateExportAssetsCount;
+            this.removedSoundStreamHead2Count = removedSoundStreamHead2Count;
+            this.removedBytes = removedBytes;
+        }
+
+        /**
+         * Gets the number of removed duplicate ExportAssets tags.
+         *
+         * @return Removed duplicate ExportAssets tag count
+         */
+        public int getRemovedDuplicateExportAssetsCount() {
+            return removedDuplicateExportAssetsCount;
+        }
+
+        /**
+         * Gets the number of removed SoundStreamHead2 tags.
+         *
+         * @return Removed SoundStreamHead2 tag count
+         */
+        public int getRemovedSoundStreamHead2Count() {
+            return removedSoundStreamHead2Count;
+        }
+
+        /**
+         * Gets the total number of removed tags.
+         *
+         * @return Removed tag count
+         */
+        public int getRemovedCount() {
+            return removedDuplicateExportAssetsCount + removedSoundStreamHead2Count;
+        }
+
+        /**
+         * Gets the serialized size of the removed tags in bytes.
+         *
+         * @return Removed bytes
+         */
+        public long getRemovedBytes() {
+            return removedBytes;
+        }
+    }
+
+    /**
+     * Removes duplicate ExportAssets tags and all SoundStreamHead2 tags from
+     * the whole tag list, including tags nested inside sprites. The first
+     * ExportAssets tag with given content is kept.
+     *
+     * @return Cleanup result
+     */
+    public synchronized CleanupTagListResult cleanupTagList() {
+        List<Map.Entry<Timelined, Tag>> toRemove = new ArrayList<>();
+        Set<String> seenExportSignatures = new HashSet<>();
+        collectCleanupTags(this, seenExportSignatures, toRemove);
+        int removedDuplicateExportAssetsCount = 0;
+        int removedSoundStreamHead2Count = 0;
+        long removedBytes = 0;
+        for (Map.Entry<Timelined, Tag> entry : toRemove) {
+            removedBytes += getTagSerializedSize(entry.getValue());
+            if (entry.getValue() instanceof SoundStreamHead2Tag) {
+                removedSoundStreamHead2Count++;
+            } else if (entry.getValue() instanceof ExportAssetsTag) {
+                removedDuplicateExportAssetsCount++;
+            }
+        }
+        if (!toRemove.isEmpty()) {
+            for (Map.Entry<Timelined, Tag> entry : toRemove) {
+                entry.getKey().removeTag(entry.getValue());
+            }
+            setModified(true);
+            resetTimelinesForSort(this, new HashSet<>());
+            updateCharacters();
+            clearImageCache();
+            clearShapeCache();
+            readOnlyTags = null;
+        }
+        return new CleanupTagListResult(removedDuplicateExportAssetsCount, removedSoundStreamHead2Count, removedBytes);
+    }
+
+    private void collectCleanupTags(Timelined timelined, Set<String> seenExportSignatures, List<Map.Entry<Timelined, Tag>> toRemove) {
+        for (Tag tag : timelined.getTags()) {
+            if (tag instanceof ExportAssetsTag) {
+                String signature = getExportAssetsSignature((ExportAssetsTag) tag);
+                if (!seenExportSignatures.add(signature)) {
+                    toRemove.add(new AbstractMap.SimpleImmutableEntry<>(timelined, tag));
+                    continue;
+                }
+            } else if (tag instanceof SoundStreamHead2Tag) {
+                toRemove.add(new AbstractMap.SimpleImmutableEntry<>(timelined, tag));
+                continue;
+            }
+            if (tag instanceof Timelined) {
+                collectCleanupTags((Timelined) tag, seenExportSignatures, toRemove);
+            }
+        }
+    }
+
+    private static String getExportAssetsSignature(ExportAssetsTag exportAssetsTag) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(exportAssetsTag.tags.size()).append(':');
+        for (Integer characterId : exportAssetsTag.tags) {
+            sb.append(characterId).append(',');
+        }
+        for (String name : exportAssetsTag.names) {
+            if (name == null) {
+                sb.append("-1:");
+            } else {
+                sb.append(name.length()).append(':').append(name);
+            }
+        }
+        return sb.toString();
     }
 
     public boolean sortTagsByMainTimeline() {
