@@ -958,6 +958,26 @@ public abstract class MainFrameMenu implements MenuBuilder {
         new AISettingsDialog(mainFrame.getWindow()).setVisible(true);
     }
 
+    protected void sortTagsActionPerformed(ActionEvent evt) {
+        SWF swf = mainFrame.getPanel().getCurrentSwf();
+        if (swf == null) {
+            return;
+        }
+        SortTagsDialog dialog = new SortTagsDialog(mainFrame.getWindow());
+        if (dialog.showDialog() != AppDialog.OK_OPTION) {
+            return;
+        }
+        if (swf.sortTagsByMainTimeline(dialog.isMovePlaceObjects())) {
+            mainFrame.getPanel().refreshTree(swf);
+            mainFrame.getPanel().repaintTree();
+        }
+        int unusedTagCount = swf.getLastSortUnusedTagCount();
+        if (unusedTagCount > 0) {
+            String message = translate("message.sortTags.unusedMoved").replace("%count%", Integer.toString(unusedTagCount));
+            ViewMessages.showMessageDialog(mainFrame.getWindow(), message, translate("message.info"), JOptionPane.INFORMATION_MESSAGE);
+        }
+    }
+
     protected void aiStudioActionPerformed(ActionEvent evt) {
         SWF swf = mainFrame.getPanel().getCurrentSwf();
         String swfTitle = swf == null ? "" : swf.getTitleOrShortFileName();
@@ -1255,6 +1275,7 @@ public abstract class MainFrameMenu implements MenuBuilder {
 
         setMenuEnabled("_/open", !isWorking);
         setMenuEnabled("/file/open", !isWorking);
+        setMenuEnabled("/worstcc/sortTags", swfSelected && !isWorking);
         setMenuEnabled("_/save", openableSelected && !isWorking && swfModified);
         setMenuEnabled("/file/save", openableSelected && !isWorking && swfModified);
         setMenuEnabled("_/saveAs", openableSelected && !isWorking);
@@ -1664,6 +1685,11 @@ public abstract class MainFrameMenu implements MenuBuilder {
         finishMenu("/settings/advancedSettings");
         
         finishMenu("/settings");
+
+        //worstcc
+        addMenuItem("/worstcc", translate("menu.worstcc"), null, null, 0, null, false, null, false);
+        addMenuItem("/worstcc/sortTags", translate("menu.worstcc.sortTags"), "sort16", this::sortTagsActionPerformed, PRIORITY_TOP, null, true, null, false);
+        finishMenu("/worstcc");
 
         setMenuChecked("/settings/autoDeobfuscation", Configuration.autoDeobfuscate.get());
         Configuration.autoDeobfuscate.addListener(configListenerAutoDeobfuscate = (Boolean newValue) -> {

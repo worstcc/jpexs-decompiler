@@ -314,6 +314,9 @@ public class MainFrameClassicMenu extends MainFrameMenu {
         if (path.startsWith("/tools/recentsearch")) {
             return;
         }
+        if (path.equals("/worstcc")) {
+            return;
+        }
         MenuElement me = menuElements.get(path);
         if (me instanceof JMenu) {
             JMenu jm = (JMenu) me;

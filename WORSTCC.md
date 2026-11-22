@@ -1,5 +1,25 @@
 # worstcc branch changes
 
+## Sort tags
+
+The **worstcc** menu, placed between **Settings** and **Help**, contains **Sort tags**. The item is disabled when no SWF is selected.
+**Sort tags** opens a confirmation dialog with one option and **OK** / **Cancel** buttons.
+
+**Move root PlaceObject tags** (checked by default) sorts root `PlaceObject` tags by ascending depth inside each frame and places each tag after its character's `ExportAssets` tag, or directly after the character when no export exists. Every character and its dependencies are kept before the PlaceObject that uses them.
+
+Unused tags are moved before the `ShowFrame` tag of the last main timeline frame, with their paired `ExportAssets` tags immediately after each tag. Character ids are assigned in final tag-list order, so ids are ascending in the list.
+
+**Sort tags** orders character tags by their first placement. It starts at the main timeline and recursively follows `PlaceObject` tags, including the dependencies of every placed character.
+Every tag placed inside a parent is listed before that parent. Dependencies of one parent keep their first-use order inside that parent.
+Characters that are not reachable are kept after the reachable characters.
+Each frame is ordered recursively, including sprite frames, as: `FileAttributes`, `SetBackgroundColor`, `RemoveObject` (ascending depth), exported `invisObject` tags and dependencies, exported `shadow` tags and dependencies, unused exported tags and their dependencies, `DoAction`, `FrameLabel`, remaining PlaceObject/dependency tags, then `ShowFrame`.
+Tag ids are renumbered in the same order, including characters defined inside sprites. References from `ExportAssets`, `SymbolClass` and other tags are updated. Dependencies of exported characters are treated as used.
+Each `ExportAssets` tag is moved immediately after the last character it exports.
+`DefineFontName` tags are moved directly before their font, and their `fontId` is updated during id renumbering.
+Running the command again does not change the SWF.
+
+After sorting, an information dialog reports how many unused tags were moved to the end of the timeline. The dialog is not shown when no unused tags were found.
+
 ## Clone with next highest depth
 
 Right-click context menu on `PlaceObject` tags now offers **Clone with next highest depth**.

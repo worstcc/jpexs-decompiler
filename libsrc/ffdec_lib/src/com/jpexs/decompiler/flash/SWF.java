@@ -100,11 +100,13 @@ import com.jpexs.decompiler.flash.profiles.SwfProfile;
 import com.jpexs.decompiler.flash.tags.ABCContainerTag;
 import com.jpexs.decompiler.flash.tags.DebugIDTag;
 import com.jpexs.decompiler.flash.tags.DefineBinaryDataTag;
+import com.jpexs.decompiler.flash.tags.DefineFontNameTag;
 import com.jpexs.decompiler.flash.tags.DefineScalingGridTag;
 import com.jpexs.decompiler.flash.tags.DefineSoundTag;
 import com.jpexs.decompiler.flash.tags.DefineSpriteTag;
 import com.jpexs.decompiler.flash.tags.DoABC2Tag;
 import com.jpexs.decompiler.flash.tags.DoABCTag;
+import com.jpexs.decompiler.flash.tags.DoActionTag;
 import com.jpexs.decompiler.flash.tags.DoInitActionTag;
 import com.jpexs.decompiler.flash.tags.EnableDebugger2Tag;
 import com.jpexs.decompiler.flash.tags.EnableDebuggerTag;
@@ -112,6 +114,7 @@ import com.jpexs.decompiler.flash.tags.EnableTelemetryTag;
 import com.jpexs.decompiler.flash.tags.EndTag;
 import com.jpexs.decompiler.flash.tags.ExportAssetsTag;
 import com.jpexs.decompiler.flash.tags.FileAttributesTag;
+import com.jpexs.decompiler.flash.tags.FrameLabelTag;
 import com.jpexs.decompiler.flash.tags.JPEGTablesTag;
 import com.jpexs.decompiler.flash.tags.MetadataTag;
 import com.jpexs.decompiler.flash.tags.ProtectTag;
@@ -5658,6 +5661,1517 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
                 if (characterTag.getCharacterId() != -1) {
                     replaceCharacter(characterTag.getCharacterId(), id++);
                 }
+            }
+        }
+    }
+
+    @Internal
+    private int lastSortUnusedTagCount;
+
+    /**
+     * Gets the number of unused tags found by the last sort operation.
+     *
+     * @return Unused tag count
+     */
+    public int getLastSortUnusedTagCount() {
+        return lastSortUnusedTagCount;
+    }
+
+    public boolean sortTagsByMainTimeline() {
+        return sortTagsByMainTimeline(false);
+    }
+
+    /**
+     * Sorts character tags by the first placement of their character,
+     * recursively searching PlaceObject tags from the main timeline.
+     * Dependencies are placed before all of their parents. Character ids are
+     * renumbered in the same order. Tags that cannot be reached from the main
+     * timeline are placed after the reachable tags.
+     *
+     * @param movePlaceObjects Move main timeline PlaceObject tags after their
+     * dependencies
+     * @return True when the SWF was modified
+     */
+    public boolean sortTagsByMainTimeline(boolean movePlaceObjects) {
+        lastSortUnusedTagCount = 0;
+        Set<Integer> usedCharacterIds = getUsedCharacterIds();
+        boolean changed;
+        synchronized (this) {
+            changed = sortTagsByMainTimelineInternal(movePlaceObjects, usedCharacterIds);
+        }
+        if (changed) {
+            clearImageCache();
+            clearShapeCache();
+            resetTimelinesForSort(this, new HashSet<>());
+        }
+        return changed;
+    }
+
+    /**
+     * Gets character ids that are used on a main timeline frame.
+     *
+     * @return Used character ids
+     */
+    private Set<Integer> getUsedCharacterIds() {
+        if (dependentFrames == null || dependentClassFrames == null) {
+            computeDependentFrames();
+        }
+        Set<Integer> used = new HashSet<>();
+        synchronized (dependentLock) {
+            if (dependentFrames != null) {
+                used.addAll(dependentFrames.keySet());
+            }
+        }
+        Set<Integer> exportedIds = new HashSet<>();
+        for (Tag tag : getTags()) {
+            if (tag instanceof ExportAssetsTag) {
+                exportedIds.addAll(((ExportAssetsTag) tag).tags);
+            }
+        }
+        used.addAll(exportedIds);
+        Set<Integer> visited = new HashSet<>();
+        for (int characterId : exportedIds) {
+            CharacterTag characterTag = getCharacter(characterId);
+            if (characterTag != null) {
+                addCharacterDependencyIds(characterTag, used, visited);
+            }
+        }
+        return used;
+    }
+
+    /**
+     * Adds a character id and all dependency ids to a set.
+     *
+     * @param characterTag Character tag
+     * @param result Result
+     * @param visited Visited character ids
+     */
+    private void addCharacterDependencyIds(CharacterTag characterTag, Set<Integer> result, Set<Integer> visited) {
+        int characterId = characterTag.getCharacterId();
+        if (characterId == -1 || !visited.add(characterId)) {
+            return;
+        }
+        result.add(characterId);
+        for (CharacterTag dependency : getCharacterDependencies(characterTag)) {
+            addCharacterDependencyIds(dependency, result, visited);
+        }
+    }
+
+    private synchronized boolean sortTagsByMainTimelineInternal(boolean movePlaceObjects, Set<Integer> usedCharacterIds) {
+        Set<CharacterTag> exportedCharacters = getExportedCharacters();
+        List<CharacterTag> unusedExportCharacters = getUnusedExportCharacters();
+        Set<CharacterTag> beginningCharacters = new HashSet<>();
+        for (CharacterTag characterTag : unusedExportCharacters) {
+            List<CharacterTag> beginningDependencies = new ArrayList<>();
+            collectDependencies(characterTag, new HashSet<>(), beginningDependencies);
+            beginningCharacters.addAll(beginningDependencies);
+        }
+        List<CharacterTag> priorityOrder = new ArrayList<>();
+        Set<Integer> visited = new HashSet<>();
+        collectPlacements(this, visited, priorityOrder);
+        collectRemainingCharacters(this, visited, priorityOrder);
+        List<CharacterTag> orderedCharacters = orderByDependencies(priorityOrder);
+
+        List<CharacterTag> unusedCharacters = new ArrayList<>();
+        for (Tag tag : tags) {
+            if (tag instanceof CharacterTag && !isCharacterUsed((CharacterTag) tag, usedCharacterIds)) {
+                unusedCharacters.add((CharacterTag) tag);
+            }
+        }
+        lastSortUnusedTagCount = unusedCharacters.size();
+        Set<CharacterTag> unusedSet = new HashSet<>(unusedCharacters);
+
+        Map<CharacterTag, Integer> ranks = new LinkedHashMap<>();
+        for (int i = 0; i < orderedCharacters.size(); i++) {
+            CharacterTag characterTag = orderedCharacters.get(i);
+            if (!unusedSet.contains(characterTag) && !exportedCharacters.contains(characterTag) && !beginningCharacters.contains(characterTag)) {
+                ranks.put(characterTag, i);
+            }
+        }
+
+        List<Tag> orderBefore = new ArrayList<>();
+        for (Tag tag : tags) {
+            orderBefore.add(tag);
+        }
+        sortCharacterTags(this, ranks);
+        moveExportAssetsAfterTargets(unusedSet);
+        // Unused exported tags stay at their original position; only their dependencies are protected.
+
+        moveUnusedTagsToEnd(unusedCharacters);
+        if (movePlaceObjects) {
+            moveMainTimelinePlaceObjectsAfterDependencies();
+            sortMainTimelinePlaceObjectsByDepth();
+            alignPlaceObjectCharacters();
+            fixPlaceObjectDefinitionsBeforeUse();
+        }
+        reorderFrameTags(this, new HashSet<>());
+        moveExportAssetsAfterTargets(unusedSet);
+        moveDefineFontNamesBeforeFonts();
+        Set<Integer> finalVisited = new HashSet<>();
+        List<CharacterTag> finalPriorityOrder = new ArrayList<>();
+        collectPlacements(this, finalVisited, finalPriorityOrder);
+        collectRemainingCharacters(this, finalVisited, finalPriorityOrder);
+        orderedCharacters = orderByDependencies(finalPriorityOrder);
+        List<CharacterTag> idCharacters = new ArrayList<>();
+        collectCharacterTagsInTagOrder(this, new HashSet<>(), idCharacters);
+
+        boolean orderChanged = orderBefore.size() != tags.size();
+        if (!orderChanged) {
+            for (int i = 0; i < orderBefore.size(); i++) {
+                if (orderBefore.get(i) != tags.get(i)) {
+                    orderChanged = true;
+                    break;
+                }
+            }
+        }
+        boolean reordered = orderChanged;
+
+        Set<Integer> reservedIds = new HashSet<>();
+        for (Tag tag : getTags()) {
+            if (tag instanceof ImportTag) {
+                reservedIds.addAll(((ImportTag) tag).getAssets().keySet());
+            }
+        }
+
+        Map<CharacterTag, Integer> newIds = new LinkedHashMap<>();
+        int nextId = 1;
+        for (CharacterTag characterTag : idCharacters) {
+            if (characterTag.getCharacterId() == -1) {
+                continue;
+            }
+            while (reservedIds.contains(nextId)) {
+                nextId++;
+            }
+            newIds.put(characterTag, nextId++);
+        }
+
+        boolean idsChanged = false;
+        for (Map.Entry<CharacterTag, Integer> entry : newIds.entrySet()) {
+            if (entry.getKey().getCharacterId() != entry.getValue()) {
+                idsChanged = true;
+                break;
+            }
+        }
+
+        if (idsChanged) {
+            int tempId = Math.max(getNextCharacterId(), nextId) + 1;
+            Map<CharacterTag, Integer> tempIds = new LinkedHashMap<>();
+            for (Map.Entry<CharacterTag, Integer> entry : newIds.entrySet()) {
+                CharacterTag characterTag = entry.getKey();
+                int oldId = characterTag.getCharacterId();
+                if (oldId != entry.getValue()) {
+                    replaceCharacterDeep(this, oldId, tempId);
+                    tempIds.put(characterTag, tempId);
+                    tempId++;
+                }
+            }
+            for (Map.Entry<CharacterTag, Integer> entry : tempIds.entrySet()) {
+                replaceCharacterDeep(this, entry.getValue(), newIds.get(entry.getKey()));
+            }
+        }
+
+        if (reordered || idsChanged) {
+            setModified(true);
+            assignExportNamesToSymbols();
+            assignClassesToSymbols();
+            updateCharacters();
+            dependentCharacters = null;
+            dependentFrames = null;
+            dependentClassFrames = null;
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Visits characters placed on a timeline and their dependencies.
+     *
+     * @param timelined Timeline
+     * @param visited Visited character ids
+     * @param orderedCharacters Result
+     */
+    private void collectPlacements(Timelined timelined, Set<Integer> visited, List<CharacterTag> orderedCharacters) {
+        List<Tag> tagList = new ArrayList<>();
+        for (Tag tag : timelined.getTags()) {
+            tagList.add(tag);
+        }
+        int start = 0;
+        for (int i = 0; i <= tagList.size(); i++) {
+            if (i == tagList.size() || tagList.get(i) instanceof ShowFrameTag) {
+                List<PlaceObjectTypeTag> placeObjects = new ArrayList<>();
+                for (int j = start; j < i; j++) {
+                    if (tagList.get(j) instanceof PlaceObjectTypeTag) {
+                        placeObjects.add((PlaceObjectTypeTag) tagList.get(j));
+                    }
+                }
+                placeObjects.sort((a, b) -> Integer.compare(a.getDepth(), b.getDepth()));
+                for (PlaceObjectTypeTag placeObject : placeObjects) {
+                    visitCharacter(placeObject.getCharacterId(), visited, orderedCharacters);
+                }
+                start = i + 1;
+            }
+        }
+    }
+
+    /**
+     * Visits a character, its placed children and its dependencies.
+     *
+     * @param characterId Character id
+     * @param visited Visited character ids
+     * @param orderedCharacters Result
+     */
+    private void visitCharacter(int characterId, Set<Integer> visited, List<CharacterTag> orderedCharacters) {
+        if (characterId < 0 || !visited.add(characterId)) {
+            return;
+        }
+        CharacterTag characterTag = getCharacter(characterId);
+        if (characterTag == null || characterTag.isImported()) {
+            return;
+        }
+        orderedCharacters.add(characterTag);
+        if (characterTag instanceof DefineSpriteTag) {
+            collectPlacements((DefineSpriteTag) characterTag, visited, orderedCharacters);
+        }
+        Set<Integer> needed = new LinkedHashSet<>();
+        Set<String> neededClasses = new LinkedHashSet<>();
+        characterTag.getNeededCharacters(needed, neededClasses, this);
+        for (int neededId : needed) {
+            visitCharacter(neededId, visited, orderedCharacters);
+        }
+    }
+
+    /**
+     * Visits characters that are not reachable from the main timeline.
+     *
+     * @param timelined Timeline
+     * @param visited Visited character ids
+     * @param orderedCharacters Result
+     */
+    private void collectRemainingCharacters(Timelined timelined, Set<Integer> visited, List<CharacterTag> orderedCharacters) {
+        collectRemainingCharacters(timelined, visited, orderedCharacters, new HashSet<>());
+    }
+
+    private void collectRemainingCharacters(Timelined timelined, Set<Integer> visited, List<CharacterTag> orderedCharacters, Set<Timelined> visitedTimelines) {
+        if (!visitedTimelines.add(timelined)) {
+            return;
+        }
+        for (Tag tag : timelined.getTags()) {
+            if (tag instanceof CharacterTag) {
+                visitCharacter(((CharacterTag) tag).getCharacterId(), visited, orderedCharacters);
+            }
+            if (tag instanceof DefineSpriteTag) {
+                collectRemainingCharacters((DefineSpriteTag) tag, visited, orderedCharacters, visitedTimelines);
+            }
+        }
+    }
+
+    /**
+     * Orders characters so every dependency is placed before all of its
+     * parents. The dependencies of one parent keep their first-use order
+     * inside that parent.
+     *
+     * @param priorityOrder Characters in first-use order
+     * @return Ordered characters
+     */
+    private List<CharacterTag> orderByDependencies(List<CharacterTag> priorityOrder) {
+        Map<CharacterTag, Integer> states = new HashMap<>();
+        List<CharacterTag> result = new ArrayList<>();
+        for (CharacterTag characterTag : priorityOrder) {
+            visitDependencies(characterTag, states, result);
+        }
+        return result;
+    }
+
+    /**
+     * Appends dependencies before the character.
+     *
+     * @param characterTag Character tag
+     * @param states Visit states
+     * @param result Result
+     */
+    private void visitDependencies(CharacterTag characterTag, Map<CharacterTag, Integer> states, List<CharacterTag> result) {
+        Integer state = states.get(characterTag);
+        if (state != null) {
+            return;
+        }
+        states.put(characterTag, 1);
+        for (CharacterTag dependency : getCharacterDependencies(characterTag)) {
+            visitDependencies(dependency, states, result);
+        }
+        states.put(characterTag, 2);
+        result.add(characterTag);
+    }
+
+    /**
+     * Gets local character dependencies in first-use order.
+     *
+     * @param characterTag Character tag
+     * @return Dependencies
+     */
+    private List<CharacterTag> getCharacterDependencies(CharacterTag characterTag) {
+        Set<Integer> needed = new LinkedHashSet<>();
+        Set<String> neededClasses = new LinkedHashSet<>();
+        characterTag.getNeededCharacters(needed, neededClasses, this);
+        List<CharacterTag> result = new ArrayList<>();
+        for (int neededId : needed) {
+            if (neededId == characterTag.getCharacterId()) {
+                continue;
+            }
+            CharacterTag dependency = getCharacter(neededId);
+            if (dependency != null && !dependency.isImported() && dependency != characterTag) {
+                result.add(dependency);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Moves main timeline PlaceObject tags after their dependencies without
+     * leaving their frame.
+     *
+     * @return True when modified
+     */
+    private boolean moveMainTimelinePlaceObjectsAfterDependencies() {
+        boolean modified = false;
+        int start = 0;
+        for (int i = 0; i <= tags.size(); i++) {
+            if (i == tags.size() || tags.get(i) instanceof ShowFrameTag) {
+                modified |= movePlaceObjectsInRange(start, i);
+                start = i + 1;
+            }
+        }
+        if (modified) {
+            readOnlyTags = null;
+        }
+        return modified;
+    }
+
+    /**
+     * Moves PlaceObject tags in a tag range after their dependencies.
+     *
+     * @param from Range start
+     * @param to Range end, exclusive
+     * @return True when modified
+     */
+    private boolean movePlaceObjectsInRange(int from, int to) {
+        Tag frameEndTag = to < tags.size() && tags.get(to) instanceof ShowFrameTag ? tags.get(to) : null;
+        List<PlaceObjectTypeTag> placeObjects = new ArrayList<>();
+        for (int i = from; i < to; i++) {
+            if (tags.get(i) instanceof PlaceObjectTypeTag) {
+                placeObjects.add((PlaceObjectTypeTag) tags.get(i));
+            }
+        }
+        if (placeObjects.isEmpty()) {
+            return false;
+        }
+        placeObjects.sort((a, b) -> Integer.compare(a.getDepth(), b.getDepth()));
+
+        List<Tag> originalTags = new ArrayList<>();
+        for (Tag tag : tags) {
+            originalTags.add(tag);
+        }
+        for (PlaceObjectTypeTag placeObject : placeObjects) {
+            tags.remove(placeObject);
+        }
+
+        Map<Tag, Integer> insertedAfter = new HashMap<>();
+        for (PlaceObjectTypeTag placeObject : placeObjects) {
+            int frameEnd = frameEndTag == null ? tags.size() : tags.indexOf(frameEndTag);
+            int characterId = placeObject.getCharacterId();
+            CharacterTag dependency = characterId < 0 ? null : getCharacter(characterId);
+            ExportAssetsTag exportTag = characterId < 0 ? null : findExportAssetsTag(characterId);
+            int exportIndex = exportTag == null ? -1 : tags.indexOf(exportTag);
+            Tag anchor;
+            int anchorIndex;
+            if (exportIndex >= from && exportIndex < frameEnd) {
+                anchor = exportTag;
+                anchorIndex = exportIndex;
+            } else {
+                anchor = dependency;
+                anchorIndex = dependency == null ? -1 : tags.indexOf(dependency);
+            }
+            int targetIndex;
+            if (anchorIndex >= 0) {
+                Integer count = insertedAfter.get(anchor);
+                targetIndex = anchorIndex + 1 + (count == null ? 0 : count);
+                insertedAfter.put(anchor, count == null ? 1 : count + 1);
+            } else {
+                targetIndex = from;
+            }
+            targetIndex = Math.max(from, Math.min(targetIndex, frameEnd));
+            tags.add(targetIndex, placeObject);
+        }
+
+        for (int i = 0; i < originalTags.size(); i++) {
+            if (tags.get(i) != originalTags.get(i)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Finds the ExportAssets tag exporting a character.
+     *
+     * @param characterId Character id
+     * @return ExportAssets tag or null
+     */
+    private ExportAssetsTag findExportAssetsTag(int characterId) {
+        for (Tag tag : tags) {
+            if (tag instanceof ExportAssetsTag && ((ExportAssetsTag) tag).tags.contains(characterId)) {
+                return (ExportAssetsTag) tag;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Moves unused main timeline character tags and their ExportAssets tags
+     * before the last main timeline ShowFrame tag.
+     *
+     * @param unusedCharacters Unused characters
+     * @return True when modified
+     */
+    private boolean moveUnusedTagsToEnd(List<CharacterTag> unusedCharacters) {
+        if (unusedCharacters.isEmpty()) {
+            return false;
+        }
+        Set<CharacterTag> unusedSet = new HashSet<>(unusedCharacters);
+        Map<Integer, CharacterTag> idToUnused = new HashMap<>();
+        for (CharacterTag characterTag : unusedCharacters) {
+            Set<CharacterTag> subtree = new HashSet<>();
+            collectCharacterTags(characterTag, subtree);
+            for (CharacterTag subTag : subtree) {
+                if (subTag.getCharacterId() != -1) {
+                    idToUnused.put(subTag.getCharacterId(), characterTag);
+                }
+            }
+        }
+
+        Map<CharacterTag, List<ExportAssetsTag>> exportsByCharacter = new LinkedHashMap<>();
+        for (Tag tag : tags) {
+            if (tag instanceof ExportAssetsTag) {
+                ExportAssetsTag exportTag = (ExportAssetsTag) tag;
+                for (int characterId : exportTag.tags) {
+                    CharacterTag characterTag = idToUnused.get(characterId);
+                    if (characterTag != null) {
+                        List<ExportAssetsTag> exportTags = exportsByCharacter.get(characterTag);
+                        if (exportTags == null) {
+                            exportTags = new ArrayList<>();
+                            exportsByCharacter.put(characterTag, exportTags);
+                        }
+                        exportTags.add(exportTag);
+                        break;
+                    }
+                }
+            }
+        }
+
+        List<Tag> movedTags = new ArrayList<>();
+        Set<Tag> movedSet = new HashSet<>();
+        for (CharacterTag characterTag : unusedCharacters) {
+            movedTags.add(characterTag);
+            movedSet.add(characterTag);
+            List<ExportAssetsTag> exportTags = exportsByCharacter.get(characterTag);
+            if (exportTags != null) {
+                for (ExportAssetsTag exportTag : exportTags) {
+                    if (movedSet.add(exportTag)) {
+                        movedTags.add(exportTag);
+                    }
+                }
+            }
+        }
+
+        List<Tag> newTags = new ArrayList<>();
+        for (Tag tag : tags) {
+            if (!movedSet.contains(tag)) {
+                newTags.add(tag);
+            }
+        }
+        int insertIndex = newTags.size();
+        for (int i = newTags.size() - 1; i >= 0; i--) {
+            if (newTags.get(i) instanceof ShowFrameTag) {
+                insertIndex = i;
+                break;
+            }
+        }
+        newTags.addAll(insertIndex, movedTags);
+
+        boolean modified = false;
+        for (int i = 0; i < tags.size(); i++) {
+            if (tags.get(i) != newTags.get(i)) {
+                modified = true;
+                break;
+            }
+        }
+        if (modified) {
+            tags = newTags;
+            readOnlyTags = null;
+        }
+        return modified;
+    }
+
+    /**
+     * Gets exported characters that are not placed on a main timeline frame.
+     *
+     * @return Unused exported characters
+     */
+    private List<CharacterTag> getUnusedExportCharacters() {
+        List<CharacterTag> result = new ArrayList<>();
+        Set<CharacterTag> added = new HashSet<>();
+        for (Tag tag : tags) {
+            if (tag instanceof ExportAssetsTag) {
+                ExportAssetsTag exportTag = (ExportAssetsTag) tag;
+                for (int characterId : exportTag.tags) {
+                    CharacterTag characterTag = getCharacter(characterId);
+                    if (characterTag != null && characterTag.getCharacterId() != -1
+                            && !hasDependentFrames(characterId) && added.add(characterTag)) {
+                        result.add(characterTag);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Checks whether a character has dependent frames.
+     *
+     * @param characterId Character id
+     * @return True when used by a frame
+     */
+    private boolean hasDependentFrames(int characterId) {
+        return dependentFrames != null && dependentFrames.containsKey(characterId);
+    }
+
+    /**
+     * Checks whether a character is paired with an ExportAssets tag.
+     *
+     * @param characterTag Character tag
+     * @return True when exported
+     */
+    private boolean isExported(CharacterTag characterTag) {
+        int characterId = characterTag.getCharacterId();
+        for (Tag tag : tags) {
+            if (tag instanceof ExportAssetsTag && ((ExportAssetsTag) tag).tags.contains(characterId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Moves unused exported characters, their dependencies and their
+     * ExportAssets tags to the beginning of the main timeline.
+     *
+     * @param unusedExportCharacters Unused exported characters
+     * @return True when modified
+     */
+    private boolean moveUnusedExportCharactersToBeginning(List<CharacterTag> unusedExportCharacters) {
+        if (unusedExportCharacters.isEmpty()) {
+            return false;
+        }
+        List<Tag> movedTags = new ArrayList<>();
+        Set<Tag> movedSet = new HashSet<>();
+        for (CharacterTag characterTag : unusedExportCharacters) {
+            List<CharacterTag> dependencies = new ArrayList<>();
+            collectDependencies(characterTag, new HashSet<>(), dependencies);
+            for (CharacterTag dependency : dependencies) {
+                if (movedSet.add(dependency)) {
+                    movedTags.add(dependency);
+                }
+            }
+            for (Tag tag : tags) {
+                if (tag instanceof ExportAssetsTag && ((ExportAssetsTag) tag).tags.contains(characterTag.getCharacterId())) {
+                    if (movedSet.add(tag)) {
+                        movedTags.add(tag);
+                    }
+                }
+            }
+        }
+        if (movedTags.isEmpty()) {
+            return false;
+        }
+
+        int firstMoved = -1;
+        int lastMoved = -1;
+        int movedCount = 0;
+        for (int i = 0; i < tags.size(); i++) {
+            if (movedSet.contains(tags.get(i))) {
+                if (firstMoved == -1) {
+                    firstMoved = i;
+                }
+                lastMoved = i;
+                movedCount++;
+            }
+        }
+        int checkPrefixEnd = getExportedPrefixEnd();
+        if (firstMoved >= 0 && firstMoved <= checkPrefixEnd + 5) {
+            return false;
+        }
+
+        int prefixEnd = checkPrefixEnd;
+        List<Tag> newTags = new ArrayList<>();
+        for (Tag tag : tags) {
+            if (!movedSet.contains(tag)) {
+                newTags.add(tag);
+            }
+        }
+        int insertIndex = Math.max(0, prefixEnd);
+        for (int i = 0; i < prefixEnd; i++) {
+            if (movedSet.contains(tags.get(i))) {
+                insertIndex--;
+            }
+        }
+        insertIndex = Math.max(0, Math.min(insertIndex, newTags.size()));
+        newTags.addAll(insertIndex, movedTags);
+
+        boolean modified = false;
+        for (int i = 0; i < tags.size(); i++) {
+            if (tags.get(i) != newTags.get(i)) {
+                modified = true;
+                break;
+            }
+        }
+        if (modified) {
+            tags = newTags;
+            readOnlyTags = null;
+        }
+        return modified;
+    }
+
+    /**
+     * Gets the end index of the leading ExportAssets-paired block.
+     *
+     * @return End index
+     */
+    private int getExportedPrefixEnd() {
+        Set<CharacterTag> exported = getExportedCharacters();
+        Set<CharacterTag> allowed = new HashSet<>();
+        for (CharacterTag characterTag : exported) {
+            if (characterTag.getCharacterId() != -1 && hasDependentFrames(characterTag.getCharacterId())) {
+                List<CharacterTag> dependencies = new ArrayList<>();
+                collectDependencies(characterTag, new HashSet<>(), dependencies);
+                allowed.addAll(dependencies);
+            }
+        }
+        int i = 0;
+        while (i < tags.size()) {
+            Tag tag = tags.get(i);
+            if (tag instanceof CharacterTag && allowed.contains(tag)) {
+                break;
+            }
+            i++;
+        }
+        for (; i < tags.size(); i++) {
+            Tag tag = tags.get(i);
+            if (tag instanceof CharacterTag && allowed.contains(tag)) {
+                continue;
+            }
+            if (tag instanceof ExportAssetsTag) {
+                boolean allowedExport = false;
+                for (int characterId : ((ExportAssetsTag) tag).tags) {
+                    CharacterTag characterTag = getCharacter(characterId);
+                    if (characterTag != null && allowed.contains(characterTag)) {
+                        allowedExport = true;
+                        break;
+                    }
+                }
+                if (allowedExport) {
+                    continue;
+                }
+            }
+            return i;
+        }
+        return tags.size();
+    }
+
+    /**
+     * Collects a character and its dependencies, dependencies first.
+     *
+     * @param characterTag Character tag
+     * @param visited Visited characters
+     * @param result Result
+     */
+    private void collectDependencies(CharacterTag characterTag, Set<CharacterTag> visited, List<CharacterTag> result) {
+        if (!visited.add(characterTag)) {
+            return;
+        }
+        for (CharacterTag dependency : getCharacterDependencies(characterTag)) {
+            collectDependencies(dependency, visited, result);
+        }
+        result.add(characterTag);
+    }
+
+    /**
+     * Collects character tags in final tag list order.
+     *
+     * @param timelined Timeline
+     * @param visitedTimelines Visited timelines
+     * @param result Result
+     */
+    private void collectCharacterTagsInTagOrder(Timelined timelined, Set<Timelined> visitedTimelines, List<CharacterTag> result) {
+        if (!visitedTimelines.add(timelined)) {
+            return;
+        }
+        for (Tag tag : timelined.getTags()) {
+            if (tag instanceof CharacterTag) {
+                result.add((CharacterTag) tag);
+            }
+            if (tag instanceof DefineSpriteTag) {
+                collectCharacterTagsInTagOrder((DefineSpriteTag) tag, visitedTimelines, result);
+            }
+        }
+    }
+
+    /**
+     * Checks whether a character or any character inside it is used.
+     *
+     * @param characterTag Character tag
+     * @param usedCharacterIds Used character ids
+     * @return True when used
+     */
+    private boolean isCharacterUsed(CharacterTag characterTag, Set<Integer> usedCharacterIds) {
+        int characterId = characterTag.getCharacterId();
+        if (characterId == -1 || characterTag.isImported()) {
+            return true;
+        }
+        if (usedCharacterIds.contains(characterId)) {
+            return true;
+        }
+        if (characterTag instanceof DefineSpriteTag) {
+            return containsUsedCharacter((DefineSpriteTag) characterTag, usedCharacterIds);
+        }
+        return false;
+    }
+
+    /**
+     * Checks whether a timeline contains any used character.
+     *
+     * @param timelined Timeline
+     * @param usedCharacterIds Used character ids
+     * @return True when used
+     */
+    private boolean containsUsedCharacter(Timelined timelined, Set<Integer> usedCharacterIds) {
+        for (Tag tag : timelined.getTags()) {
+            if (tag instanceof CharacterTag) {
+                CharacterTag characterTag = (CharacterTag) tag;
+                if (characterTag.getCharacterId() != -1 && usedCharacterIds.contains(characterTag.getCharacterId())) {
+                    return true;
+                }
+                if (characterTag instanceof DefineSpriteTag && containsUsedCharacter((DefineSpriteTag) characterTag, usedCharacterIds)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Collects all character tags inside a tag.
+     *
+     * @param tag Tag
+     * @param characters Result
+     */
+    private void collectCharacterTags(Tag tag, Set<CharacterTag> characters) {
+        if (tag instanceof CharacterTag) {
+            characters.add((CharacterTag) tag);
+        }
+        if (tag instanceof DefineSpriteTag) {
+            for (Tag subTag : ((DefineSpriteTag) tag).getTags()) {
+                collectCharacterTags(subTag, characters);
+            }
+        }
+    }
+
+    /**
+     * Orders tags inside every frame recursively.
+     *
+     * @param timelined Timeline
+     * @param visitedTimelines Visited timelines
+     */
+    private void reorderFrameTags(Timelined timelined, Set<Timelined> visitedTimelines) {
+        if (!visitedTimelines.add(timelined)) {
+            return;
+        }
+        List<Tag> originalTags = new ArrayList<>();
+        for (Tag tag : timelined.getTags()) {
+            originalTags.add(tag);
+        }
+        List<Tag> newTags = new ArrayList<>();
+        int start = 0;
+        for (int i = 0; i <= originalTags.size(); i++) {
+            if (i == originalTags.size()) {
+                reorderFrame(originalTags, start, i, newTags);
+            } else if (originalTags.get(i) instanceof ShowFrameTag) {
+                reorderFrame(originalTags, start, i + 1, newTags);
+                start = i + 1;
+            }
+        }
+        boolean modified = originalTags.size() != newTags.size();
+        if (!modified) {
+            for (int i = 0; i < originalTags.size(); i++) {
+                if (originalTags.get(i) != newTags.get(i)) {
+                    modified = true;
+                    break;
+                }
+            }
+        }
+        if (modified) {
+            if (timelined == this) {
+                tags = newTags;
+                readOnlyTags = null;
+            } else {
+                while (!timelined.getTags().isEmpty()) {
+                    timelined.removeTag(0);
+                }
+                for (Tag tag : newTags) {
+                    timelined.addTag(tag);
+                }
+            }
+        }
+        for (Tag tag : timelined.getTags()) {
+            if (tag instanceof DefineSpriteTag) {
+                reorderFrameTags((DefineSpriteTag) tag, visitedTimelines);
+            }
+        }
+    }
+
+    /**
+     * Gets character ids for tags exported as invisObject or shadow, including
+     * all of their dependencies.
+     *
+     * @return Character ids
+     */
+    private Set<Integer> getPriorityExportCharacterIds() {
+        Set<Integer> result = getPriorityExportCharacterIds("invisObject");
+        result.addAll(getPriorityExportCharacterIds("shadow"));
+        return result;
+    }
+
+    /**
+     * Gets character ids for one priority export name and its dependencies.
+     *
+     * @param exportName Export name
+     * @return Character ids
+     */
+    private Set<Integer> getPriorityExportCharacterIds(String exportName) {
+        Set<Integer> result = new HashSet<>();
+        Set<Integer> visited = new HashSet<>();
+        for (Tag tag : tags) {
+            if (tag instanceof ExportAssetsTag) {
+                ExportAssetsTag exportTag = (ExportAssetsTag) tag;
+                for (int i = 0; i < exportTag.names.size(); i++) {
+                    if (exportName.equals(exportTag.names.get(i))) {
+                        CharacterTag characterTag = getCharacter(exportTag.tags.get(i));
+                        if (characterTag != null) {
+                            addCharacterDependencyIds(characterTag, result, visited);
+                        }
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Gets character ids exported without dependent frames and their
+     * dependencies.
+     *
+     * @return Character ids
+     */
+    private Set<Integer> getUnusedExportCharacterIds() {
+        Set<Integer> result = new HashSet<>();
+        Set<Integer> visited = new HashSet<>();
+        for (Tag tag : tags) {
+            if (tag instanceof ExportAssetsTag) {
+                ExportAssetsTag exportTag = (ExportAssetsTag) tag;
+                for (int characterId : exportTag.tags) {
+                    if (hasDependentFrames(characterId)) {
+                        continue;
+                    }
+                    CharacterTag characterTag = getCharacter(characterId);
+                    if (characterTag != null) {
+                        addCharacterDependencyIds(characterTag, result, visited);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Checks whether a tag belongs with an unused exported character.
+     *
+     * @param tag Tag
+     * @param unusedExportCharacterIds Unused export character ids
+     * @return True when the tag must be before DoAction
+     */
+    private boolean isUnusedExportTag(Tag tag, Set<Integer> unusedExportCharacterIds) {
+        if (tag instanceof CharacterTag) {
+            return unusedExportCharacterIds.contains(((CharacterTag) tag).getCharacterId());
+        }
+        if (tag instanceof ExportAssetsTag) {
+            for (int characterId : ((ExportAssetsTag) tag).tags) {
+                if (unusedExportCharacterIds.contains(characterId)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Orders priority tags so invisObject precedes shadow.
+     *
+     * @param priorityTags Priority tags
+     * @return Ordered priority tags
+     */
+    private List<Tag> orderPriorityExportTags(List<Tag> priorityTags) {
+        Set<Integer> invisIds = getPriorityExportCharacterIds("invisObject");
+        Set<Integer> shadowIds = getPriorityExportCharacterIds("shadow");
+        shadowIds.removeAll(invisIds);
+        List<Tag> invisTags = new ArrayList<>();
+        List<Tag> shadowTags = new ArrayList<>();
+        List<Tag> otherTags = new ArrayList<>();
+        for (Tag tag : priorityTags) {
+            if (tag instanceof CharacterTag) {
+                int characterId = ((CharacterTag) tag).getCharacterId();
+                if (invisIds.contains(characterId)) {
+                    invisTags.add(tag);
+                } else if (shadowIds.contains(characterId)) {
+                    shadowTags.add(tag);
+                } else {
+                    otherTags.add(tag);
+                }
+            } else if (tag instanceof ExportAssetsTag) {
+                ExportAssetsTag exportTag = (ExportAssetsTag) tag;
+                if (exportTag.names.contains("invisObject")) {
+                    invisTags.add(tag);
+                } else if (exportTag.names.contains("shadow")) {
+                    shadowTags.add(tag);
+                } else {
+                    otherTags.add(tag);
+                }
+            } else {
+                otherTags.add(tag);
+            }
+        }
+        List<Tag> result = new ArrayList<>();
+        result.addAll(invisTags);
+        result.addAll(shadowTags);
+        result.addAll(otherTags);
+        return result;
+    }
+
+    /**
+     * Checks whether a tag belongs with a priority exported character.
+     *
+     * @param tag Tag
+     * @param priorityCharacterIds Priority character ids
+     * @return True when the tag must be before DoAction
+     */
+    private boolean isPriorityExportTag(Tag tag, Set<Integer> priorityCharacterIds) {
+        if (tag instanceof CharacterTag) {
+            return priorityCharacterIds.contains(((CharacterTag) tag).getCharacterId());
+        }
+        if (tag instanceof ExportAssetsTag) {
+            ExportAssetsTag exportTag = (ExportAssetsTag) tag;
+            for (String name : exportTag.names) {
+                if ("invisObject".equals(name) || "shadow".equals(name)) {
+                    return true;
+                }
+            }
+            for (int characterId : exportTag.tags) {
+                if (priorityCharacterIds.contains(characterId)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Reorders one frame's tags into type buckets.
+     *
+     * @param tagList Source tag list
+     * @param from Frame start
+     * @param to Frame end, exclusive
+     * @param result Result list
+     */
+    private void reorderFrame(List<Tag> tagList, int from, int to, List<Tag> result) {
+        List<Tag> fileAttributes = new ArrayList<>();
+        List<Tag> backgroundColors = new ArrayList<>();
+        List<RemoveTag> removes = new ArrayList<>();
+        List<Tag> priorityTags = new ArrayList<>();
+        List<Tag> unusedExportTags = new ArrayList<>();
+        List<Tag> actions = new ArrayList<>();
+        List<Tag> labels = new ArrayList<>();
+        List<Tag> rest = new ArrayList<>();
+        Tag showFrame = null;
+        Set<Integer> priorityCharacterIds = getPriorityExportCharacterIds();
+        Set<Integer> unusedExportCharacterIds = getUnusedExportCharacterIds();
+        for (int i = from; i < to; i++) {
+            Tag tag = tagList.get(i);
+            if (tag instanceof FileAttributesTag) {
+                fileAttributes.add(tag);
+            } else if (tag instanceof SetBackgroundColorTag) {
+                backgroundColors.add(tag);
+            } else if (tag instanceof RemoveTag) {
+                removes.add((RemoveTag) tag);
+            } else if (isPriorityExportTag(tag, priorityCharacterIds)) {
+                priorityTags.add(tag);
+            } else if (isUnusedExportTag(tag, unusedExportCharacterIds)) {
+                unusedExportTags.add(tag);
+            } else if (tag instanceof DoActionTag) {
+                actions.add(tag);
+            } else if (tag instanceof FrameLabelTag) {
+                labels.add(tag);
+            } else if (tag instanceof ShowFrameTag) {
+                showFrame = tag;
+            } else {
+                rest.add(tag);
+            }
+        }
+        removes.sort((a, b) -> Integer.compare(a.getDepth(), b.getDepth()));
+        priorityTags = orderPriorityExportTags(priorityTags);
+        result.addAll(fileAttributes);
+        result.addAll(backgroundColors);
+        result.addAll(removes);
+        result.addAll(priorityTags);
+        result.addAll(unusedExportTags);
+        result.addAll(actions);
+        result.addAll(labels);
+        result.addAll(rest);
+        if (showFrame != null) {
+            result.add(showFrame);
+        }
+    }
+
+    /**
+     * Moves DefineFontName tags directly before the font they belong to.
+     */
+    private void moveDefineFontNamesBeforeFonts() {
+        List<DefineFontNameTag> fontNames = new ArrayList<>();
+        for (Tag tag : tags) {
+            if (tag instanceof DefineFontNameTag) {
+                fontNames.add((DefineFontNameTag) tag);
+            }
+        }
+        for (DefineFontNameTag fontName : fontNames) {
+            CharacterTag font = getCharacter(fontName.fontId);
+            if (font == null) {
+                continue;
+            }
+            int fontIndex = tags.indexOf(font);
+            int nameIndex = tags.indexOf(fontName);
+            if (fontIndex < 0 || nameIndex < 0 || nameIndex == fontIndex - 1) {
+                continue;
+            }
+            tags.remove(nameIndex);
+            if (nameIndex < fontIndex) {
+                fontIndex--;
+            }
+            tags.add(fontIndex, fontName);
+            readOnlyTags = null;
+        }
+    }
+
+    /**
+     * Aligns characters and their ExportAssets tags directly before the
+     * PlaceObject tags that place them.
+     */
+    private void alignPlaceObjectCharacters() {
+        List<PlaceObjectTypeTag> placeObjects = new ArrayList<>();
+        for (Tag tag : tags) {
+            if (tag instanceof PlaceObjectTypeTag) {
+                placeObjects.add((PlaceObjectTypeTag) tag);
+            }
+        }
+        Map<CharacterTag, PlaceObjectTypeTag> earliestUse = new IdentityHashMap<>();
+        for (PlaceObjectTypeTag placeObject : placeObjects) {
+            CharacterTag characterTag = placeObject.getCharacterId() < 0 ? null : getCharacter(placeObject.getCharacterId());
+            if (characterTag != null && tags.contains(characterTag)) {
+                earliestUse.putIfAbsent(characterTag, placeObject);
+            }
+        }
+        List<CharacterTag> characters = new ArrayList<>(earliestUse.keySet());
+        characters.sort((a, b) -> Integer.compare(tags.indexOf(earliestUse.get(a)), tags.indexOf(earliestUse.get(b))));
+
+        for (CharacterTag characterTag : characters) {
+            PlaceObjectTypeTag placeObject = earliestUse.get(characterTag);
+            int placeObjectIndex = tags.indexOf(placeObject);
+            if (placeObjectIndex < 0) {
+                continue;
+            }
+            List<CharacterTag> dependencies = new ArrayList<>();
+            collectDependencies(characterTag, new HashSet<>(), dependencies);
+            boolean changeNeeded = false;
+            int previousIndex = -1;
+            for (CharacterTag dependency : dependencies) {
+                int index = tags.indexOf(dependency);
+                if (index < 0) {
+                    continue;
+                }
+                if (index > placeObjectIndex || index < previousIndex) {
+                    changeNeeded = true;
+                    break;
+                }
+                previousIndex = index;
+            }
+            ExportAssetsTag exportTag = findExportAssetsTag(characterTag.getCharacterId());
+            if (!changeNeeded) {
+                continue;
+            }
+            for (CharacterTag dependency : dependencies) {
+                tags.remove(dependency);
+            }
+            if (exportTag != null) {
+                tags.remove(exportTag);
+            }
+            placeObjectIndex = tags.indexOf(placeObject);
+            if (placeObjectIndex < 0) {
+                continue;
+            }
+            for (CharacterTag dependency : dependencies) {
+                tags.add(placeObjectIndex++, dependency);
+            }
+            if (exportTag != null) {
+                tags.add(placeObjectIndex, exportTag);
+            }
+            readOnlyTags = null;
+        }
+    }
+
+    /**
+     * Ensures every root PlaceObject appears after its character and all of
+     * the character's dependencies.
+     */
+    private void fixPlaceObjectDefinitionsBeforeUse() {
+        boolean changed = true;
+        int guard = 0;
+        while (changed && guard++ < tags.size()) {
+            changed = false;
+            for (int i = 0; i < tags.size(); i++) {
+                if (!(tags.get(i) instanceof PlaceObjectTypeTag)) {
+                    continue;
+                }
+                PlaceObjectTypeTag placeObject = (PlaceObjectTypeTag) tags.get(i);
+                CharacterTag characterTag = placeObject.getCharacterId() < 0 ? null : getCharacter(placeObject.getCharacterId());
+                if (characterTag == null) {
+                    continue;
+                }
+                List<CharacterTag> dependencies = new ArrayList<>();
+                collectDependencies(characterTag, new HashSet<>(), dependencies);
+                boolean needsMove = false;
+                for (CharacterTag dependency : dependencies) {
+                    int index = tags.indexOf(dependency);
+                    if (index < 0 || index > i) {
+                        needsMove = true;
+                        break;
+                    }
+                }
+                if (!needsMove) {
+                    continue;
+                }
+                ExportAssetsTag exportTag = findExportAssetsTag(placeObject.getCharacterId());
+                for (CharacterTag dependency : dependencies) {
+                    tags.remove(dependency);
+                }
+                if (exportTag != null) {
+                    tags.remove(exportTag);
+                }
+                int insertIndex = tags.indexOf(placeObject);
+                if (insertIndex < 0) {
+                    continue;
+                }
+                for (CharacterTag dependency : dependencies) {
+                    tags.add(insertIndex++, dependency);
+                }
+                if (exportTag != null) {
+                    tags.add(insertIndex, exportTag);
+                }
+                readOnlyTags = null;
+                changed = true;
+                i = Math.max(-1, insertIndex - 1);
+            }
+        }
+    }
+
+    /**
+     * Sorts PlaceObject tags of each main timeline frame by ascending depth.
+     *
+     * @return True when modified
+     */
+    private boolean sortMainTimelinePlaceObjectsByDepth() {
+        boolean modified = false;
+        int start = 0;
+        for (int i = 0; i <= tags.size(); i++) {
+            if (i == tags.size() || tags.get(i) instanceof ShowFrameTag) {
+                modified |= sortPlaceObjectsInRange(start, i);
+                start = i + 1;
+            }
+        }
+        if (modified) {
+            readOnlyTags = null;
+        }
+        return modified;
+    }
+
+    /**
+     * Sorts PlaceObject tags in a tag range by ascending depth.
+     *
+     * @param from Range start
+     * @param to Range end, exclusive
+     * @return True when modified
+     */
+    private boolean sortPlaceObjectsInRange(int from, int to) {
+        List<Integer> positions = new ArrayList<>();
+        List<PlaceObjectTypeTag> placeObjects = new ArrayList<>();
+        for (int i = from; i < to; i++) {
+            if (tags.get(i) instanceof PlaceObjectTypeTag) {
+                positions.add(i);
+                placeObjects.add((PlaceObjectTypeTag) tags.get(i));
+            }
+        }
+        placeObjects.sort((a, b) -> Integer.compare(a.getDepth(), b.getDepth()));
+        boolean modified = false;
+        for (int i = 0; i < positions.size(); i++) {
+            int position = positions.get(i);
+            if (tags.get(position) != placeObjects.get(i)) {
+                tags.set(position, placeObjects.get(i));
+                modified = true;
+            }
+        }
+        return modified;
+    }
+
+    /**
+     * Sorts character tags on a timeline and all nested timelines by rank.
+     *
+     * @param timelined Timeline
+     * @param ranks Character tag ranks
+     * @return True when modified
+     */
+    private boolean sortCharacterTags(Timelined timelined, Map<CharacterTag, Integer> ranks) {
+        return sortCharacterTags(timelined, ranks, new HashSet<>());
+    }
+
+    private boolean sortCharacterTags(Timelined timelined, Map<CharacterTag, Integer> ranks, Set<Timelined> visitedTimelines) {
+        if (!visitedTimelines.add(timelined)) {
+            return false;
+        }
+        List<Tag> originalTags = new ArrayList<>();
+        for (Tag tag : timelined.getTags()) {
+            originalTags.add(tag);
+        }
+        List<Tag> sortedTags = new ArrayList<>(originalTags);
+        List<Integer> slots = new ArrayList<>();
+        List<CharacterTag> characterTags = new ArrayList<>();
+        for (int i = 0; i < originalTags.size(); i++) {
+            if (originalTags.get(i) instanceof CharacterTag) {
+                CharacterTag characterTag = (CharacterTag) originalTags.get(i);
+                if (!ranks.containsKey(characterTag)) {
+                    continue;
+                }
+                slots.add(i);
+                characterTags.add(characterTag);
+            }
+        }
+        characterTags.sort((a, b) -> Integer.compare(
+                ranks.getOrDefault(a, Integer.MAX_VALUE),
+                ranks.getOrDefault(b, Integer.MAX_VALUE)));
+
+        boolean modified = false;
+        for (int i = 0; i < slots.size(); i++) {
+            if (sortedTags.get(slots.get(i)) != characterTags.get(i)) {
+                modified = true;
+                break;
+            }
+        }
+        if (modified) {
+            for (int i = 0; i < slots.size(); i++) {
+                sortedTags.set(slots.get(i), characterTags.get(i));
+            }
+            if (timelined == this) {
+                tags = sortedTags;
+                readOnlyTags = null;
+                setModified(true);
+            } else if (timelined instanceof DefineSpriteTag) {
+                for (int i = 0; i < slots.size(); i++) {
+                    Tag desired = sortedTags.get(slots.get(i));
+                    timelined.removeTag(desired);
+                    timelined.addTag(slots.get(i), desired);
+                }
+            }
+        }
+
+        for (Tag tag : timelined.getTags()) {
+            if (tag instanceof DefineSpriteTag) {
+                modified |= sortCharacterTags((DefineSpriteTag) tag, ranks, visitedTimelines);
+            }
+        }
+        return modified;
+    }
+
+    /**
+     * Gets character tags exported by any ExportAssets tag.
+     *
+     * @return Exported character tags
+     */
+    private Set<CharacterTag> getExportedCharacters() {
+        Set<CharacterTag> result = new HashSet<>();
+        for (Tag tag : getTags()) {
+            if (tag instanceof ExportAssetsTag) {
+                for (int characterId : ((ExportAssetsTag) tag).tags) {
+                    CharacterTag characterTag = getCharacter(characterId);
+                    if (characterTag != null) {
+                        result.add(characterTag);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Moves ExportAssets tags immediately after the last character they
+     * export. ExportAssets tags without an exported character are moved to
+     * the end.
+     *
+     * @return True when modified
+     */
+    private boolean moveExportAssetsAfterTargets(Set<CharacterTag> unusedCharacters) {
+        List<Tag> originalTags = new ArrayList<>();
+        List<ExportAssetsTag> exportTags = new ArrayList<>();
+        Set<ExportAssetsTag> keptExportTags = new HashSet<>();
+        for (Tag tag : getTags()) {
+            originalTags.add(tag);
+            if (tag instanceof ExportAssetsTag) {
+                ExportAssetsTag exportTag = (ExportAssetsTag) tag;
+                boolean hasUsedTarget = false;
+                for (int characterId : exportTag.tags) {
+                    CharacterTag characterTag = getCharacter(characterId);
+                    if (characterTag != null && !unusedCharacters.contains(characterTag)) {
+                        hasUsedTarget = true;
+                        break;
+                    }
+                }
+                if (hasUsedTarget) {
+                    exportTags.add(exportTag);
+                } else {
+                    keptExportTags.add(exportTag);
+                }
+            }
+        }
+        if (exportTags.isEmpty()) {
+            return false;
+        }
+
+        List<Tag> newTags = new ArrayList<>();
+        for (Tag tag : originalTags) {
+            if (!(tag instanceof ExportAssetsTag) || keptExportTags.contains(tag)) {
+                newTags.add(tag);
+            }
+        }
+
+        Map<Tag, Integer> insertsAfter = new HashMap<>();
+        for (ExportAssetsTag exportTag : exportTags) {
+            Tag target = null;
+            int targetIndex = -1;
+            for (int characterId : exportTag.tags) {
+                CharacterTag characterTag = getCharacter(characterId);
+                if (characterTag == null || unusedCharacters.contains(characterTag)) {
+                    continue;
+                }
+                int index = newTags.indexOf(characterTag);
+                if (index > targetIndex) {
+                    targetIndex = index;
+                    target = characterTag;
+                }
+            }
+            if (target == null) {
+                newTags.add(exportTag);
+            } else {
+                int baseIndex = targetIndex + 1;
+                Integer count = insertsAfter.get(target);
+                int insertIndex = baseIndex + (count == null ? 0 : count);
+                newTags.add(insertIndex, exportTag);
+                insertsAfter.put(target, count == null ? 1 : count + 1);
+            }
+        }
+
+        boolean modified = false;
+        for (int i = 0; i < originalTags.size(); i++) {
+            if (newTags.get(i) != originalTags.get(i)) {
+                modified = true;
+                break;
+            }
+        }
+        if (modified) {
+            tags = newTags;
+            readOnlyTags = null;
+            setModified(true);
+        }
+        return modified;
+    }
+
+    /**
+     * Replaces a character id in a timeline and all nested timelines.
+     *
+     * @param timelined Timeline
+     * @param oldCharacterId Old character id
+     * @param newCharacterId New character id
+     * @return True when modified
+     */
+    private boolean replaceCharacterDeep(Timelined timelined, int oldCharacterId, int newCharacterId) {
+        return replaceCharacterDeep(timelined, oldCharacterId, newCharacterId, new HashSet<>());
+    }
+
+    private boolean replaceCharacterDeep(Timelined timelined, int oldCharacterId, int newCharacterId, Set<Timelined> visitedTimelines) {
+        if (!visitedTimelines.add(timelined)) {
+            return false;
+        }
+        boolean modified = false;
+        for (Tag tag : timelined.getTags()) {
+            boolean tagModified = false;
+            if (!(tag instanceof DefineSpriteTag)) {
+                tagModified = tag.replaceCharacter(oldCharacterId, newCharacterId);
+            }
+            if (tag instanceof CharacterIdTag) {
+                CharacterIdTag characterIdTag = (CharacterIdTag) tag;
+                if (characterIdTag.getCharacterId() == oldCharacterId) {
+                    characterIdTag.setCharacterId(newCharacterId);
+                    tagModified = true;
+                }
+            }
+            if (tag instanceof DefineSpriteTag) {
+                tagModified |= replaceCharacterDeep((DefineSpriteTag) tag, oldCharacterId, newCharacterId, visitedTimelines);
+            }
+            if (tagModified) {
+                tag.setModified(true);
+                modified = true;
+            }
+        }
+        return modified;
+    }
+
+    /**
+     * Resets timelines without holding the SWF lock while acquiring a
+     * timeline lock. This avoids lock ordering deadlocks with timeline
+     * initialization running on another thread.
+     *
+     * @param timelined Timeline
+     * @param visitedTimelines Visited timelines
+     */
+    private void resetTimelinesForSort(Timelined timelined, Set<Timelined> visitedTimelines) {
+        if (!visitedTimelines.add(timelined)) {
+            return;
+        }
+        timelined.resetTimeline();
+        for (Tag tag : timelined.getTags()) {
+            if (tag instanceof Timelined) {
+                resetTimelinesForSort((Timelined) tag, visitedTimelines);
             }
         }
     }
