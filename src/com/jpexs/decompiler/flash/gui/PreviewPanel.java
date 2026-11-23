@@ -3111,6 +3111,13 @@ public class PreviewPanel extends JPersistentSplitPane implements TagEditorPanel
     }
 
     private void addPlaceGenericListener() {
+        ((GenericTagTreePanel) displayEditGenericPanel).setEditStartedListener(() -> {
+            if (displayEditSaveButton.isVisible()) {
+                displayEditSaveButton.setEnabled(true);
+                displayEditCancelButton.setEnabled(true);
+                updateSimpleEditorButtonsVisibility();
+            }
+        });
         ((GenericTagTreePanel) displayEditGenericPanel).addTreeModelListener(new TreeModelListener() {
             private void changed() {
                 displayEditSaveButton.setEnabled(true);
@@ -3155,6 +3162,12 @@ public class PreviewPanel extends JPersistentSplitPane implements TagEditorPanel
     }
 
     private void addGenericListener() {
+        ((GenericTagTreePanel) genericTagPanel).setEditStartedListener(() -> {
+            if (genericSaveButton.isVisible()) {
+                genericSaveButton.setEnabled(true);
+                genericCancelButton.setEnabled(true);
+            }
+        });
         ((GenericTagTreePanel) genericTagPanel).addTreeModelListener(new TreeModelListener() {
             private void changed() {
                 genericSaveButton.setEnabled(true);

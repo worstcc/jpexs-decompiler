@@ -141,6 +141,12 @@ public class GenericTagTreePanel extends GenericTagPanel {
 
     private List<TreeModelListener> modelListeners = new ArrayList<>();
 
+    private Runnable editStartedListener;
+
+    public void setEditStartedListener(Runnable listener) {
+        editStartedListener = listener;
+    }
+
     public void addTreeModelListener(TreeModelListener listener) {
         modelListeners.add(listener);
         ((DefaultTreeModel) tree.getModel()).addTreeModelListener(listener);
@@ -506,6 +512,9 @@ public class GenericTagTreePanel extends GenericTagPanel {
 
             if (value instanceof FieldNode) {
                 fnode = (FieldNode) value;
+                if (editStartedListener != null) {
+                    editStartedListener.run();
+                }
                 JPanel panSum = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
                 panSum.setOpaque(false);
                 for (int i = 0; i < fnode.fieldSet.size(); i++) {

@@ -173,3 +173,9 @@ The save-to-game option, the save-level-SWF option, the close-viewer option and 
 The current SWF file is the input. Unsaved changes are saved first. The script runs in the background, and an information dialog reports the created `.pak` file. A failed run shows the exit code and the last output lines.
 
 The `castle-tools` repository path must be configured and must pass the repository check. The destination `.pak` file is overwritten when it already exists.
+
+## Attribute editing in Editor Mode
+
+In **Editor Mode**, the **Save** and **Cancel** buttons of the Attributes pane become enabled as soon as a value editor opens.
+The extra click into empty pane space is no longer needed to commit the value and enable the buttons.
+Pressing **Save** commits the open value editor before saving the tag.
