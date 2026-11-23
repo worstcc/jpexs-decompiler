@@ -57,6 +57,10 @@ It performs the same action as **Clone**, then assigns the cloned `PlaceObject` 
 When several `PlaceObject` tags are cloned at once, each clone receives the next free depth in sequence.
 Depth is capped at 65535, the maximum unsigned 16-bit depth value.
 
+Cloning selects the new tags in the tag list. Cloning several tags at once selects every clone.
+When several tags are cloned at once, all clones are placed after the original selection as one batch: `A`, `B`, `C` becomes `A`, `B`, `C`, clone of `A`, clone of `B`, clone of `C`.
+Cloned frames are appended after the last selected frame in the same way.
+
 ## Re-order depths
 
 Right-clicking a `DefineSprite` tag now offers **Re-order depths**. The dialog has **Starting depth** (default `1`), **Object depth increase** (default `3`) and **Layer depth increase** (default `500`), with **OK** and **Cancel** buttons.

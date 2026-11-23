@@ -5400,49 +5400,83 @@ public class TagTreeContextMenu extends JPopupMenu {
              * but a better way to detect for parent/child selection
              * could remove that limitation */
             Set<SWF> swfs = new HashSet<>();
+            List<Tag> clonedTags = new ArrayList<>();
 
             try {
+                Map<Timelined, Integer> tagInsertIndices = new IdentityHashMap<>();
+                Map<Timelined, Integer> nextDepths = new IdentityHashMap<>();
+                List<Frame> frames = new ArrayList<>();
                 for (TreeItem item : items) {
-                    SWF swf = (SWF) item.getOpenable();
-                    swfs.add(swf);
+                    swfs.add((SWF) item.getOpenable());
 
                     if (item instanceof Tag) {
                         Tag tag = (Tag) item;
+                        Timelined timelined = tag.getTimelined();
+                        int insertIndex = timelined.indexOfTag(tag) + 1;
+                        Integer prev = tagInsertIndices.get(timelined);
+                        if (prev == null || insertIndex > prev) {
+                            tagInsertIndices.put(timelined, insertIndex);
+                        }
+                    } else if (item instanceof Frame) {
+                        frames.add((Frame) item);
+                    }
+                }
+
+                if (!tagInsertIndices.isEmpty()) {
+                    for (TreeItem item : items) {
+                        if (!(item instanceof Tag)) {
+                            continue;
+                        }
+
+                        Tag tag = (Tag) item;
+                        Timelined timelined = tag.getTimelined();
+                        int insertIndex = tagInsertIndices.get(timelined);
 
                         Tag copyTag = tag.cloneTag();
-                        copyTag.setSwf(swf, true);
-                        Timelined timelined = tag.getTimelined();
-                        int idx = timelined.indexOfTag(tag);
+                        copyTag.setSwf((SWF) item.getOpenable(), true);
                         copyTag.setTimelined(timelined);
 
                         if (nextHighestDepth && copyTag instanceof PlaceObjectTypeTag) {
                             // Depth is an unsigned 16-bit value, so 65535 is the maximum.
-                            int nextDepth = Math.min(timelined.getTimeline().getMaxDepth() + 1, 65535);
+                            Integer nextDepth = nextDepths.get(timelined);
+                            if (nextDepth == null) {
+                                nextDepth = Math.min(timelined.getTimeline().getMaxDepth() + 1, 65535);
+                            }
                             ((PlaceObjectTypeTag) copyTag).setDepth(nextDepth);
+                            nextDepths.put(timelined, Math.min(nextDepth + 1, 65535));
                         }
 
                         checkUniqueCharacterId(copyTag);
-                        timelined.addTag(idx + 1, copyTag);
+                        timelined.addTag(insertIndex, copyTag);
+                        tagInsertIndices.put(timelined, insertIndex + 1);
                         copyTag.setModified(true);
+                        clonedTags.add(copyTag);
+                    }
 
+                    for (Timelined timelined : tagInsertIndices.keySet()) {
                         timelined.resetTimeline();
-                    } else if (item instanceof Frame) {
-                        Frame f = (Frame) item;
-                        Timelined timelined = f.timeline.timelined;
+                    }
+                } else if (!frames.isEmpty()) {
+                    frames.sort((frame1, frame2) -> Integer.compare(frame1.frame, frame2.frame));
 
-                        int i;
-                        boolean isLast = f.showFrameTag == null;
-                        if (isLast) {
-                            f.showFrameTag = new ShowFrameTag(swf);
-                            Tag last = f.innerTags.get(f.innerTags.size() - 1);
-                            int idx = timelined.indexOfTag(last) + 1;
-                            timelined.addTag(idx, f.showFrameTag);
-                            f.showFrameTag.setTimelined(timelined);
-                            i = idx;
-                        } else {
-                            i = timelined.indexOfTag(f.showFrameTag);
-                        }
+                    Frame lastFrame = frames.get(frames.size() - 1);
+                    SWF swf = (SWF) lastFrame.getOpenable();
+                    Timelined timelined = lastFrame.timeline.timelined;
 
+                    boolean lastFrameOpen = lastFrame.showFrameTag == null;
+                    int insertIndex;
+                    if (lastFrameOpen) {
+                        lastFrame.showFrameTag = new ShowFrameTag(swf);
+                        Tag last = lastFrame.innerTags.get(lastFrame.innerTags.size() - 1);
+                        insertIndex = timelined.indexOfTag(last);
+                        timelined.addTag(++insertIndex, lastFrame.showFrameTag);
+                        lastFrame.showFrameTag.setTimelined(timelined);
+                    } else {
+                        insertIndex = timelined.indexOfTag(lastFrame.showFrameTag);
+                    }
+
+                    for (int i = 0; i < frames.size(); i++) {
+                        Frame f = frames.get(i);
                         for (Tag tag : f.innerTags) {
                             Tag copyTag = tag.cloneTag();
                             copyTag.setSwf(swf, true);
@@ -5451,19 +5485,20 @@ public class TagTreeContextMenu extends JPopupMenu {
 
                             checkUniqueCharacterId(copyTag);
 
-                            timelined.addTag(++i, copyTag);
+                            timelined.addTag(++insertIndex, copyTag);
 
                             copyTag.setModified(true);
+                            clonedTags.add(copyTag);
                         }
 
-                        if (!isLast) {
+                        if (!lastFrameOpen || i < frames.size() - 1) {
                             ShowFrameTag next = new ShowFrameTag(swf);
-                            timelined.addTag(++i, next);
+                            timelined.addTag(++insertIndex, next);
                             next.setTimelined(timelined);
                         }
-
-                        timelined.resetTimeline();
                     }
+
+                    timelined.resetTimeline();
                 }
 
                 for (SWF swf : swfs) {
@@ -5473,6 +5508,21 @@ public class TagTreeContextMenu extends JPopupMenu {
                     swf.clearShapeCache();
                     swf.updateCharacters();
                     mainPanel.refreshTree(swf);
+                }
+
+                if (!clonedTags.isEmpty()) {
+                    AbstractTagTree tree = getTree();
+                    List<TreePath> clonedPaths = new ArrayList<>();
+                    for (Tag clonedTag : clonedTags) {
+                        TreePath path = tree.getFullModel().getTreePath(clonedTag);
+                        if (path != null) {
+                            clonedPaths.add(path);
+                        }
+                    }
+                    if (!clonedPaths.isEmpty()) {
+                        tree.setSelectionPaths(clonedPaths.toArray(new TreePath[0]));
+                        tree.scrollPathToVisible(clonedPaths.get(clonedPaths.size() - 1));
+                    }
                 }
 
             } catch (IOException | InterruptedException ex) {
