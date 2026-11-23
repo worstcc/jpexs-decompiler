@@ -1343,6 +1343,39 @@ public final class Configuration {
     @ConfigurationCategory("worstcc")
     public static ConfigurationItem<Color> worstccPreviewBackgroundColor = null;
 
+    @ConfigurationDefaultString("")
+    @ConfigurationCategory("worstcc")
+    @ConfigurationDirectory
+    @ConfigurationOrder(1)
+    public static ConfigurationItem<String> worstccCastleToolsPath = null;
+
+    @ConfigurationDefaultString("")
+    @ConfigurationCategory("worstcc")
+    @ConfigurationDirectory
+    @ConfigurationOrder(2)
+    public static ConfigurationItem<String> worstccCastleCrashersPath = null;
+
+    @ConfigurationDefaultBoolean(false)
+    @ConfigurationInternal
+    public static ConfigurationItem<Boolean> worstccLastBspSaveToGame = null;
+
+    @ConfigurationDefaultBoolean(false)
+    @ConfigurationInternal
+    public static ConfigurationItem<Boolean> worstccLastBspAuto = null;
+
+    @ConfigurationDefaultBoolean(false)
+    @ConfigurationInternal
+    public static ConfigurationItem<Boolean> worstccLastBspSaveLevelSwf = null;
+
+    @ConfigurationDefaultString("")
+    @ConfigurationInternal
+    public static ConfigurationItem<String> worstccLastBspName = null;
+
+    @ConfigurationDefaultString("")
+    @ConfigurationDirectory
+    @ConfigurationInternal
+    public static ConfigurationItem<String> worstccLastSyncScriptsPath = null;
+
     private static Map<String, String> configurationDescriptions = new LinkedHashMap<>();
     private static Map<String, String> configurationTitles = new LinkedHashMap<>();
 

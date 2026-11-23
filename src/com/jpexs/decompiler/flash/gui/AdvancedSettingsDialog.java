@@ -22,6 +22,7 @@ import com.jpexs.decompiler.flash.configuration.ConfigurationDirectory;
 import com.jpexs.decompiler.flash.configuration.ConfigurationFile;
 import com.jpexs.decompiler.flash.configuration.ConfigurationFont;
 import com.jpexs.decompiler.flash.configuration.ConfigurationItem;
+import com.jpexs.decompiler.flash.configuration.ConfigurationOrder;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -371,9 +372,19 @@ public class AdvancedSettingsDialog extends AppDialog {
                 locNames.put(name, locName);
             }
 
+            final Map<String, Integer> orderNames = new HashMap<>();
+            for (String name : names) {
+                ConfigurationOrder order = fields.get(name).getAnnotation(ConfigurationOrder.class);
+                orderNames.put(name, order == null ? 0 : order.value());
+            }
+
             Collections.sort(names, new Comparator<String>() {
                 @Override
                 public int compare(String name1, String name2) {
+                    int orderCompare = Integer.compare(orderNames.get(name1), orderNames.get(name2));
+                    if (orderCompare != 0) {
+                        return orderCompare;
+                    }
                     return locNames.get(name1).compareTo(locNames.get(name2));
                 }
             });

@@ -51,8 +51,13 @@ import com.jpexs.decompiler.flash.tags.DefineVideoStreamTag;
 import com.jpexs.decompiler.flash.treeitems.Openable;
 import com.jpexs.decompiler.flash.treeitems.OpenableList;
 import com.jpexs.decompiler.flash.treeitems.TreeItem;
+import com.jpexs.decompiler.flash.worstcc.CastleCrashersGame;
+import com.jpexs.decompiler.flash.worstcc.CastleToolsBsp;
+import com.jpexs.decompiler.flash.worstcc.CastleToolsRepository;
+import com.jpexs.decompiler.flash.worstcc.CastleToolsSave;
 import com.jpexs.helpers.ByteArrayRange;
 import com.jpexs.helpers.Cache;
+import com.jpexs.helpers.CancellableWorker;
 import com.jpexs.helpers.Helper;
 import com.jpexs.helpers.utf8.Utf8Helper;
 import com.sun.jna.Platform;
@@ -77,6 +82,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.Timer;
@@ -1073,6 +1079,241 @@ public abstract class MainFrameMenu implements MenuBuilder {
                 translate("message.info"), JOptionPane.INFORMATION_MESSAGE);
     }
 
+    protected void saveFileToGameActionPerformed(ActionEvent evt) {
+        SWF swf = mainFrame.getPanel().getCurrentSwf();
+        if (swf == null) {
+            return;
+        }
+        if (mainFrame.getPanel().checkEdited()) {
+            return;
+        }
+
+        String castleToolsPath = Configuration.worstccCastleToolsPath.get();
+        if (castleToolsPath == null || castleToolsPath.trim().isEmpty()) {
+            ViewMessages.showMessageDialog(mainFrame.getWindow(), translate("message.createBsp.noToolsPath"),
+                    translate("error"), JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        if (!CastleToolsRepository.isValidRepository(castleToolsPath)) {
+            ViewMessages.showMessageDialog(mainFrame.getWindow(), translate("message.createBsp.invalidToolsPath"),
+                    translate("error"), JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        String castleCrashersPath = Configuration.worstccCastleCrashersPath.get();
+        if (castleCrashersPath == null || castleCrashersPath.trim().isEmpty()) {
+            ViewMessages.showMessageDialog(mainFrame.getWindow(), translate("message.saveFileToGame.noCastlePath"),
+                    translate("error"), JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        if (!CastleCrashersGame.isValidDataDirectory(castleCrashersPath)) {
+            ViewMessages.showMessageDialog(mainFrame.getWindow(), translate("message.saveFileToGame.invalidCastlePath"),
+                    translate("error"), JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        SaveFileToGameDialog dialog = new SaveFileToGameDialog(mainFrame.getWindow());
+        if (dialog.showDialog() != AppDialog.OK_OPTION) {
+            return;
+        }
+        Configuration.worstccLastSyncScriptsPath.set(dialog.getScriptsPath());
+
+        if (swf.isModified() && !saveOpenable(swf)) {
+            return;
+        }
+
+        String inputFile = swf.getFile();
+        if (inputFile == null || !new File(inputFile).isFile()) {
+            ViewMessages.showMessageDialog(mainFrame.getWindow(), translate("message.createBsp.noSwfFile"),
+                    translate("error"), JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        runSaveFileToGameWorker(inputFile, castleToolsPath.trim(), dialog.getScriptsPath(), castleCrashersPath, dialog.isSkipStructure());
+    }
+
+    private void runSaveFileToGameWorker(String inputFile, String toolsPath, String scriptsPath, String castleCrashersPath, boolean skipStructure) {
+        final File gameDataDirectory = CastleCrashersGame.getDataDirectory(castleCrashersPath);
+        final File pakFile = CastleToolsSave.getPakFile(inputFile, gameDataDirectory.getAbsolutePath());
+
+        new CancellableWorker<CastleToolsSave.Result>("saveFileToGame") {
+            private volatile Process process;
+
+            @Override
+            protected CastleToolsSave.Result doInBackground() throws Exception {
+                return CastleToolsSave.save(toolsPath, inputFile, scriptsPath, gameDataDirectory.getAbsolutePath(),
+                        skipStructure, p -> process = p);
+            }
+
+            @Override
+            protected void onStart() {
+                addCancelListener(() -> {
+                    Process p = process;
+                    if (p != null) {
+                        p.destroy();
+                    }
+                });
+                Main.startWork(translate("message.saveFileToGame.running") + "...", this, true);
+            }
+
+            @Override
+            protected void done() {
+                View.execInEventDispatch(() -> {
+                    Main.stopWork();
+                    try {
+                        CastleToolsSave.Result saveResult = get();
+                        if (saveResult.getExitCode() == 0) {
+                            ViewMessages.showMessageDialog(mainFrame.getWindow(),
+                                    translate("message.saveFileToGame.done").replace("%file%", pakFile.getAbsolutePath()),
+                                    translate("message.info"), JOptionPane.INFORMATION_MESSAGE);
+                        } else {
+                            ViewMessages.showMessageDialog(mainFrame.getWindow(),
+                                    "<html>" + translate("message.saveFileToGame.failed")
+                                            .replace("%code%", Integer.toString(saveResult.getExitCode()))
+                                            .replace("%output%", bspOutputToHtml(saveResult.getOutput()))
+                                    + "</html>",
+                                    translate("error"), JOptionPane.ERROR_MESSAGE);
+                        }
+                    } catch (Exception ex) {
+                        Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                        ViewMessages.showMessageDialog(mainFrame.getWindow(),
+                                translate("message.saveFileToGame.runFailed").replace("%error%", bspEscapeHtml(String.valueOf(cause.getMessage()))),
+                                translate("error"), JOptionPane.ERROR_MESSAGE);
+                    }
+                });
+            }
+        }.execute();
+    }
+
+    protected void createBspActionPerformed(ActionEvent evt) {
+        SWF swf = mainFrame.getPanel().getCurrentSwf();
+        if (swf == null) {
+            return;
+        }
+        if (mainFrame.getPanel().checkEdited()) {
+            return;
+        }
+
+        String castleToolsPath = Configuration.worstccCastleToolsPath.get();
+        if (castleToolsPath == null || castleToolsPath.trim().isEmpty()) {
+            ViewMessages.showMessageDialog(mainFrame.getWindow(), translate("message.createBsp.noToolsPath"),
+                    translate("error"), JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        if (!CastleToolsRepository.isValidRepository(castleToolsPath)) {
+            ViewMessages.showMessageDialog(mainFrame.getWindow(), translate("message.createBsp.invalidToolsPath"),
+                    translate("error"), JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        CreateBspDialog dialog = new CreateBspDialog(mainFrame.getWindow());
+        if (dialog.showDialog() != AppDialog.OK_OPTION) {
+            return;
+        }
+        Configuration.worstccLastBspSaveToGame.set(dialog.isSaveToGame());
+        Configuration.worstccLastBspSaveLevelSwf.set(dialog.isSaveLevelSwf());
+        Configuration.worstccLastBspAuto.set(dialog.isAuto());
+        Configuration.worstccLastBspName.set(dialog.getBspName());
+
+        final boolean saveLevelSwf = dialog.isSaveLevelSwf();
+
+        if (swf.isModified() && !saveOpenable(swf)) {
+            return;
+        }
+
+        String inputFile = swf.getFile();
+        if (inputFile == null || !new File(inputFile).isFile()) {
+            ViewMessages.showMessageDialog(mainFrame.getWindow(), translate("message.createBsp.noSwfFile"),
+                    translate("error"), JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        final File outputDir;
+        if (dialog.isSaveToGame()) {
+            String castleCrashersPath = Configuration.worstccCastleCrashersPath.get();
+            outputDir = CastleCrashersGame.getBspDirectory(castleCrashersPath);
+            if (!outputDir.isDirectory() && !outputDir.mkdirs()) {
+                ViewMessages.showMessageDialog(mainFrame.getWindow(),
+                        translate("message.createBsp.outputDirFailed").replace("%dir%", bspEscapeHtml(outputDir.getAbsolutePath())),
+                        translate("error"), JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+        } else {
+            outputDir = new File(inputFile).getParentFile();
+        }
+
+        final String bspName = dialog.getBspName();
+        final File outputPak = new File(outputDir, bspName.toLowerCase(Locale.ROOT) + ".pak");
+        final List<String> command = CastleToolsBsp.buildCommand(castleToolsPath.trim(), inputFile, outputDir.getAbsolutePath(),
+                new CastleToolsBsp.Options(bspName, dialog.isAuto(), dialog.isVanilla(), dialog.isUnbalanced(), dialog.isBrec()));
+
+        new CancellableWorker<CastleToolsBsp.Result>("createBsp") {
+            private volatile Process process;
+
+            @Override
+            protected CastleToolsBsp.Result doInBackground() throws Exception {
+                return CastleToolsBsp.execute(command, p -> process = p);
+            }
+
+            @Override
+            protected void onStart() {
+                addCancelListener(() -> {
+                    Process p = process;
+                    if (p != null) {
+                        p.destroy();
+                    }
+                });
+                Main.startWork(translate("message.createBsp.running") + "...", this, true);
+            }
+
+            @Override
+            protected void done() {
+                View.execInEventDispatch(() -> {
+                    Main.stopWork();
+                    try {
+                        CastleToolsBsp.Result bspResult = get();
+                        if (bspResult.getExitCode() == 0) {
+                            ViewMessages.showMessageDialog(mainFrame.getWindow(),
+                                    translate("message.createBsp.done").replace("%file%", outputPak.getAbsolutePath()),
+                                    translate("message.info"), JOptionPane.INFORMATION_MESSAGE);
+                            if (saveLevelSwf) {
+                                saveFileToGameActionPerformed(null);
+                            }
+                        } else {
+                            ViewMessages.showMessageDialog(mainFrame.getWindow(),
+                                    "<html>" + translate("message.createBsp.failed")
+                                            .replace("%code%", Integer.toString(bspResult.getExitCode()))
+                                            .replace("%output%", bspOutputToHtml(bspResult.getOutput()))
+                                    + "</html>",
+                                    translate("error"), JOptionPane.ERROR_MESSAGE);
+                        }
+                    } catch (Exception ex) {
+                        Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                        ViewMessages.showMessageDialog(mainFrame.getWindow(),
+                                translate("message.createBsp.runFailed").replace("%error%", bspEscapeHtml(String.valueOf(cause.getMessage()))),
+                                translate("error"), JOptionPane.ERROR_MESSAGE);
+                    }
+                });
+            }
+        }.execute();
+    }
+
+    private static String bspOutputToHtml(List<String> output) {
+        StringBuilder result = new StringBuilder();
+        int start = Math.max(0, output.size() - 20);
+        for (int i = start; i < output.size(); i++) {
+            if (result.length() > 0) {
+                result.append("<br>");
+            }
+            result.append(bspEscapeHtml(output.get(i)));
+        }
+        return result.toString();
+    }
+
+    private static String bspEscapeHtml(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     protected void aiStudioActionPerformed(ActionEvent evt) {
         SWF swf = mainFrame.getPanel().getCurrentSwf();
         String swfTitle = swf == null ? "" : swf.getTitleOrShortFileName();
@@ -1374,6 +1615,8 @@ public abstract class MainFrameMenu implements MenuBuilder {
         setMenuEnabled("/worstcc/mergeDuplicateTags", swfSelected && !isWorking);
         setMenuEnabled("/worstcc/cleanupTagList", swfSelected && !isWorking);
         setMenuEnabled("/worstcc/setHasEndTagForSprites", swfSelected && !isWorking);
+        setMenuEnabled("/worstcc/createBsp", swfSelected && !isWorking);
+        setMenuEnabled("/worstcc/saveFileToGame", swfSelected && !isWorking);
         setMenuEnabled("_/save", openableSelected && !isWorking && swfModified);
         setMenuEnabled("/file/save", openableSelected && !isWorking && swfModified);
         setMenuEnabled("_/saveAs", openableSelected && !isWorking);
@@ -1790,6 +2033,9 @@ public abstract class MainFrameMenu implements MenuBuilder {
         addMenuItem("/worstcc/mergeDuplicateTags", translate("menu.worstcc.mergeDuplicateTags"), "clean16", this::mergeDuplicateTagsActionPerformed, PRIORITY_TOP, null, true, null, false);
         addMenuItem("/worstcc/cleanupTagList", translate("menu.worstcc.cleanupTagList"), "clean16", this::cleanupTagListActionPerformed, PRIORITY_TOP, null, true, null, false);
         addMenuItem("/worstcc/setHasEndTagForSprites", translate("menu.worstcc.setHasEndTagForSprites"), "apply16", this::setHasEndTagForSpritesActionPerformed, PRIORITY_TOP, null, true, null, false);
+        addSeparator("/worstcc");
+        addMenuItem("/worstcc/saveFileToGame", translate("menu.worstcc.saveFileToGame"), "save16", this::saveFileToGameActionPerformed, PRIORITY_TOP, null, true, null, false);
+        addMenuItem("/worstcc/createBsp", translate("menu.worstcc.createBsp"), "export16", this::createBspActionPerformed, PRIORITY_TOP, null, true, null, false);
         finishMenu("/worstcc");
 
         setMenuChecked("/settings/autoDeobfuscation", Configuration.autoDeobfuscate.get());
