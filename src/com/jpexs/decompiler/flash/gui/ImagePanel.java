@@ -267,6 +267,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
     private Point2D bspLinePointB;
     private BspEndpointDragListener bspEndpointDragListener;
     private int bspDraggedEndpoint = -1;
+    private Function<Point2D, Point2D> bspPreviewSnapper;
 
     private final double LQ_FACTOR = 2;
 
@@ -5552,14 +5553,15 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
             if (bspPointPickListener != null && bspPreviewPointA != null && lastMouseEvent != null) {
                 Point2D previewA = getTimelinedToPanelTransform().transform(bspPreviewPointA, null);
-                int previewBX = lastMouseEvent.getX();
-                int previewBY = lastMouseEvent.getY();
+                Point2D previewTarget = toTimelinedPoint(lastMouseEvent.getPoint());
                 if (lastMouseEvent.isShiftDown() && bspPreviewSnap) {
-                    Point2D snapped = BspLineSupport.snapTo45Degrees(bspPreviewPointA, toTimelinedPoint(lastMouseEvent.getPoint()));
-                    Point2D snappedPanel = getTimelinedToPanelTransform().transform(snapped, null);
-                    previewBX = (int) Math.round(snappedPanel.getX());
-                    previewBY = (int) Math.round(snappedPanel.getY());
+                    previewTarget = BspLineSupport.snapTo45Degrees(bspPreviewPointA, previewTarget);
+                } else if (bspPreviewSnapper != null) {
+                    previewTarget = bspPreviewSnapper.apply(previewTarget);
                 }
+                Point2D previewBPanel = getTimelinedToPanelTransform().transform(previewTarget, null);
+                int previewBX = (int) Math.round(previewBPanel.getX());
+                int previewBY = (int) Math.round(previewBPanel.getY());
                 g2d.setColor(Color.GREEN);
                 g2d.drawLine((int) Math.round(previewA.getX()), (int) Math.round(previewA.getY()),
                         previewBX, previewBY);
@@ -5688,6 +5690,14 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
     public void setBspEndpointDragListener(BspEndpointDragListener listener) {
         bspEndpointDragListener = listener;
+    }
+
+    /**
+     * Sets the function that snaps the free end of the BSP line preview. It
+     * receives and returns a point in timeline coordinates.
+     */
+    public void setBspPreviewSnapper(Function<Point2D, Point2D> snapper) {
+        bspPreviewSnapper = snapper;
     }
 
     private int getBspEndpointAt(Point2D panelPoint) {

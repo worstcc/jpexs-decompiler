@@ -74,8 +74,9 @@ Added Castle Crashers BSP line editing support. A BSP line is a `DefineSprite` w
 The transform panel shows a **BSP** card when the selected placement uses a BSP line sprite, or when the selected object is a waypoint sprite (`trailnode`).
 
 - **Set line points** picks point A and point B in the preview. A green line previews the result, Shift snaps the second point to 45-degree increments, and Esc cancels.
-- Point A is marked by a red dot and point B by a blue dot in free transform mode. Dragging a dot moves that endpoint and updates the line, with Shift snapping to 45-degree increments.
-- **Set point A** and **Set point B** pick one endpoint independently.
+- Point A is marked by a red dot and point B by a blue dot in free transform mode. Dragging a dot moves that endpoint and updates the line. Shift snaps the dragged endpoint to 45-degree increments.
+- BSP endpoint snapping uses an 8-pixel radius when Shift is not held. A dragged or picked point snaps to the `bsp1`/`bsp2` endpoints of other BSP lines on the same frame. The first point of **Set line points** uses a 16-pixel radius. The green preview line shows the snapped position.
+- **Set point A** and **Set point B** pick one endpoint independently. Shift snaps the picked point to 45-degree increments from the other endpoint.
 - Four X/Y fields edit both endpoints numerically in pixels.
 - Each point can be copied to or pasted from the clipboard as `x;y`.
 - The line type combo lists the BSP types present in the SWF and switches the placement to the selected type.

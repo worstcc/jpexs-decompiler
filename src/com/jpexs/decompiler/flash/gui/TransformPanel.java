@@ -89,6 +89,10 @@ public class TransformPanel extends JPanel {
 
     private static final int NUMBER_COLS = 7;
 
+    private static final double BSP_ENDPOINT_SNAP_DISTANCE = 8;
+
+    private static final String[] BSP_ENDPOINT_NAMES = {"bsp1", "bsp2"};
+
     private JTextField moveHorizontalTextField = new JTextField(NUMBER_COLS);
     private JTextField moveVerticalTextField = new JTextField(NUMBER_COLS);
     private JComboBox<Unit> moveUnitComboBox = new JComboBox<>();
@@ -134,6 +138,7 @@ public class TransformPanel extends JPanel {
     private int bspCharacterId = -1;
     private Point2D bspPointA;
     private boolean bspPicking;
+    private boolean bspFirstLinePointPick;
     private boolean bspUpdating;
 
     private static final String doublePatternString = "[-+]?([0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?|[0-9]+)";
@@ -219,6 +224,7 @@ public class TransformPanel extends JPanel {
         //setBorder(BorderFactory.createBevelBorder(BevelBorder.LOWERED));
         this.imagePanel = imagePanel;
         imagePanel.setBspEndpointDragListener(this::bspEndpointDragged);
+        imagePanel.setBspPreviewSnapper(this::snapToOtherBspEndpoint);
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 
         if (headerLabel) {
@@ -851,12 +857,55 @@ public class TransformPanel extends JPanel {
             return;
         }
         if (endpoint == 1) {
-            pointA = shiftDown ? BspLineSupport.snapTo45Degrees(pointB, point) : point;
+            pointA = shiftDown ? BspLineSupport.snapTo45Degrees(pointB, point) : snapToOtherBspEndpoint(point);
         } else {
-            pointB = shiftDown ? BspLineSupport.snapTo45Degrees(pointA, point) : point;
+            pointB = shiftDown ? BspLineSupport.snapTo45Degrees(pointA, point) : snapToOtherBspEndpoint(point);
         }
         setBspPointFields(pointA, pointB);
         finishBspPoints(pointA, pointB);
+    }
+
+    /**
+     * Snaps a BSP endpoint to endpoints of other BSP line placements on the
+     * same frame. The snap distance is measured in preview pixels.
+     */
+    private Point2D snapToOtherBspEndpoint(Point2D point) {
+        SelectedPlace selected = getSelectedPlace();
+        if (selected == null) {
+            return point;
+        }
+        Frame frameObj = selected.timelined.getTimeline().getFrame(selected.frame);
+        if (frameObj == null) {
+            return point;
+        }
+        AffineTransform toPanel = imagePanel.getTimelinedToPanelTransform();
+        Point2D panelPoint = toPanel.transform(point, null);
+        Point2D nearest = null;
+        double nearestDistance = BSP_ENDPOINT_SNAP_DISTANCE * (bspFirstLinePointPick ? 2 : 1);
+        for (DepthState depthState : frameObj.layers.values()) {
+            if (depthState.depth == selected.depth) {
+                continue;
+            }
+            CharacterTag character = depthState.getCharacter();
+            if (!(character instanceof DefineSpriteTag) || !BspLineSupport.isBspLine(character)) {
+                continue;
+            }
+            Matrix placement = depthState.matrix == null ? new Matrix() : new Matrix(depthState.matrix);
+            DefineSpriteTag sprite = (DefineSpriteTag) character;
+            for (String name : BSP_ENDPOINT_NAMES) {
+                Point2D local = BspLineSupport.getEndpoint(sprite, name);
+                if (local == null) {
+                    continue;
+                }
+                Point2D candidate = placement.transform(local);
+                double distance = toPanel.transform(candidate, null).distance(panelPoint);
+                if (distance < nearestDistance) {
+                    nearestDistance = distance;
+                    nearest = candidate;
+                }
+            }
+        }
+        return nearest == null ? point : nearest;
     }
 
     private Point2D getBspEndpointFromTransform(BspContext context, String name) {
@@ -971,18 +1020,20 @@ public class TransformPanel extends JPanel {
         }
         bspPointA = null;
         bspPicking = true;
+        bspFirstLinePointPick = true;
         imagePanel.stopBspPointPicking();
         setBspPointFields(null, null);
         imagePanel.startBspPointPicking(new ImagePanel.PointPickListener() {
             @Override
             public void pointPicked(Point2D point, boolean shiftDown) {
                 if (bspPointA == null) {
-                    bspPointA = point;
-                    setBspPointFields(point, null);
-                    imagePanel.setBspPreviewPoint(point, true);
+                    bspPointA = snapToOtherBspEndpoint(point);
+                    bspFirstLinePointPick = false;
+                    setBspPointFields(bspPointA, null);
+                    imagePanel.setBspPreviewPoint(bspPointA, true);
                     imagePanel.setBspPickStatus(AppStrings.translate("transform.bsp.pick.b"));
                 } else {
-                    Point2D pointB = shiftDown ? BspLineSupport.snapTo45Degrees(bspPointA, point) : point;
+                    Point2D pointB = shiftDown ? BspLineSupport.snapTo45Degrees(bspPointA, point) : snapToOtherBspEndpoint(point);
                     setBspPointFields(bspPointA, pointB);
                     finishBspPoints(bspPointA, pointB);
                 }
@@ -1008,12 +1059,12 @@ public class TransformPanel extends JPanel {
                 if (singleTarget == 1) {
                     Point2D pointB = getBspPointFromFields(2);
                     Point2D pointA = shiftDown && pointB != null
-                            ? BspLineSupport.snapTo45Degrees(pointB, point) : point;
+                            ? BspLineSupport.snapTo45Degrees(pointB, point) : snapToOtherBspEndpoint(point);
                     setBspPointField(1, pointA);
                 } else {
                     Point2D pointA = getBspPointFromFields(1);
                     Point2D pointB = shiftDown && pointA != null
-                            ? BspLineSupport.snapTo45Degrees(pointA, point) : point;
+                            ? BspLineSupport.snapTo45Degrees(pointA, point) : snapToOtherBspEndpoint(point);
                     setBspPointField(2, pointB);
                 }
                 cancelBspPicking();
@@ -1092,6 +1143,7 @@ public class TransformPanel extends JPanel {
 
     private void cancelBspPicking() {
         bspPicking = false;
+        bspFirstLinePointPick = false;
         bspPointA = null;
         bspPointsButton.setSelected(false);
         imagePanel.stopBspPointPicking();
