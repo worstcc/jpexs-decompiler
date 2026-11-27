@@ -328,6 +328,13 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
     private Point2D offsetPoint = new Point2D.Double(0, 0);
 
+    /**
+     * True after the user explicitly pans the preview. Fitting axes must not
+     * be recentered while this is set, otherwise a pan on a fitting axis is
+     * immediately undone.
+     */
+    private boolean viewPanned = false;
+
     private ExportRectangle _viewRect = new ExportRectangle(0, 0, 1, 1);
 
     private boolean playing = false;
@@ -2369,6 +2376,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         if (tim == null) {
             return;
         }
+        viewPanned = false;
         RECT rect = tim.getRect();
         double zoomDouble = zoom.fit ? getZoomToFit() : zoom.value;
         double w = rect.getWidth() / SWF.unitDivisor * zoomDouble;
@@ -4486,6 +4494,10 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                         Point2D dragEnd = e.getPoint();
                         Point2D delta = new Point2D.Double(dragEnd.getX() - dragStart.getX(), dragEnd.getY() - dragStart.getY());
                         Point2D regPointImage = registrationPoint == null ? null : toImagePoint(registrationPoint);
+                        Point2D offsetBefore = new Point2D.Double(offsetPoint.getX(), offsetPoint.getY());
+                        if (delta.getX() != 0 || delta.getY() != 0) {
+                            viewPanned = true;
+                        }
                         offsetPoint.setLocation(offsetPoint.getX() + delta.getX(), offsetPoint.getY() + delta.getY());
                         updateScrollBars();
 
@@ -4493,6 +4505,11 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                         dragStart = dragEnd;
                         iconPanel.calcRect();
                         _viewRect = getViewRect();
+
+                        // Use the offset that actually survived layout, so any
+                        // future clamping cannot move the registration point
+                        // without moving the preview.
+                        Point2D offsetDelta = new Point2D.Double(offsetPoint.getX() - offsetBefore.getX(), offsetPoint.getY() - offsetBefore.getY());
 
                         double zoomDouble = zoom.fit ? getZoomToFit() : zoom.value;
 
@@ -4517,7 +4534,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                                 transform = transform.preConcatenate(m2);
                                  */
                                 if (registrationPoint != null) {
-                                    Point2D regPointImageUpdated = new Point2D.Double(regPointImage.getX() + delta.getX(), regPointImage.getY() + delta.getY());
+                                    Point2D regPointImageUpdated = new Point2D.Double(regPointImage.getX() + offsetDelta.getX(), regPointImage.getY() + offsetDelta.getY());
                                     registrationPoint = toTransformPoint(regPointImageUpdated);
                                 }
                             }
@@ -6613,6 +6630,9 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
     }
 
     private boolean centerSceneIfFits() {
+        if (viewPanned) {
+            return false;
+        }
         RECT scene = getSceneRect();
         if (scene == null) {
             return false;
@@ -6777,6 +6797,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
             }
             Point2D cursorTransBefore = toTransformPoint(localCursorPosition);
 
+            viewPanned = false;
             this.zoom = zoom;
             displayObjectCache.clear();
             iconPanel.calcRect();
@@ -8947,6 +8968,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         if (lowQuality) {
             scale /= LQ_FACTOR;
         }
+        viewPanned = false;
         offsetPoint.setLocation(-point.getX() * scale, -point.getY() * scale);
         updateScrollBars();
         redraw();

@@ -185,3 +185,9 @@ Move, resize, rotate, skew and the transform panel fields work on this frame, so
 In **Editor Mode**, the **Save** and **Cancel** buttons of the Attributes pane become enabled as soon as a value editor opens.
 The extra click into empty pane space is no longer needed to commit the value and enable the buttons.
 Pressing **Save** commits the open value editor before saving the tag.
+
+## Preview panning
+
+Dragging the SWF preview now pans axes that fit the viewport. A zoomed-out scene is no longer recentered during the drag, so vertical and horizontal movement are not restricted on a fitting axis.
+
+In transform mode, dragging the preview moves the preview together with the transformation point. The transformation point no longer moves on its own.

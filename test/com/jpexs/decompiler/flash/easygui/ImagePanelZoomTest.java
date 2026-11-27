@@ -27,6 +27,9 @@ import java.awt.Container;
 import java.awt.GraphicsEnvironment;
 import java.awt.Point;
 import java.awt.event.InputEvent;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseListener;
+import java.awt.event.MouseMotionListener;
 import java.awt.event.MouseWheelEvent;
 import java.awt.event.MouseWheelListener;
 import java.awt.geom.AffineTransform;
@@ -69,6 +72,26 @@ public class ImagePanelZoomTest {
         for (Component child : container.getComponents()) {
             if (child instanceof Container) {
                 layout((Container) child);
+            }
+        }
+    }
+
+    private static void mouse(Component canvas, int id, Point point) throws Exception {
+        MouseEvent event = new MouseEvent(canvas, id, 0,
+                id == MouseEvent.MOUSE_DRAGGED ? MouseEvent.BUTTON1_DOWN_MASK : 0,
+                point.x, point.y, 1, false,
+                id == MouseEvent.MOUSE_DRAGGED ? MouseEvent.NOBUTTON : MouseEvent.BUTTON1);
+        if (id == MouseEvent.MOUSE_DRAGGED) {
+            for (Object listener : (List<?>) field(canvas, "mouseMotionListeners")) {
+                ((MouseMotionListener) listener).mouseDragged(event);
+            }
+        } else {
+            for (Object listener : (List<?>) field(canvas, "mouseListeners")) {
+                if (id == MouseEvent.MOUSE_PRESSED) {
+                    ((MouseListener) listener).mousePressed(event);
+                } else if (id == MouseEvent.MOUSE_RELEASED) {
+                    ((MouseListener) listener).mouseReleased(event);
+                }
             }
         }
     }
@@ -237,6 +260,109 @@ public class ImagePanelZoomTest {
                 for (int i = 0; i < 4; i++) {
                     wheel(panel, canvas, second, 1);
                 }
+            } catch (Exception ex) {
+                throw new RuntimeException(ex);
+            } finally {
+                panel.clearAll();
+                Configuration.useRibbonInterface.set(ribbon);
+            }
+        });
+    }
+
+    @Test
+    public void draggingPansFittingAxisInsteadOfRecenteringIt() throws Exception {
+        if (GraphicsEnvironment.isHeadless()) {
+            throw new SkipException("ImagePanel requires a desktop graphics environment");
+        }
+        SwingUtilities.invokeAndWait(() -> {
+            AppStrings.setResourceClass(MainFrame.class);
+            boolean ribbon = Configuration.useRibbonInterface.get();
+            Configuration.useRibbonInterface.set(false);
+            ImagePanel panel = new ImagePanel();
+            try {
+                SWF swf = ShapeSceneEditTest.scene().getSwf();
+                swf.setFile("pan-fitting-axis.swf");
+                // 1000 x 400 px at zoom 1: width overflows, height fits.
+                swf.displayRect = new RECT(0, 20000, 0, 8000);
+                panel.setSize(800, 600);
+                panel.doLayout();
+                panel.setTimelined(swf, swf, 0, true, false, true, true, true, false, true, true, false);
+                panel.gotoFrame(1);
+                Zoom zoom = new Zoom();
+                zoom.value = 1;
+                panel.zoom(zoom);
+                Component canvas = (Component) field(panel, "iconPanel");
+                settle(panel, canvas);
+
+                Rectangle2D before = sceneBounds(panel);
+                Point start = new Point(700, 180);
+                int deltaY = 80;
+                mouse(canvas, MouseEvent.MOUSE_PRESSED, start);
+                assertTrue(field(canvas, "dragStart") != null, "Mouse press must start a view drag");
+                mouse(canvas, MouseEvent.MOUSE_DRAGGED, new Point(start.x, start.y + deltaY));
+                mouse(canvas, MouseEvent.MOUSE_RELEASED, new Point(start.x, start.y + deltaY));
+                settle(panel, canvas);
+
+                Rectangle2D after = sceneBounds(panel);
+                assertEquals(after.getMinY(), before.getMinY() + deltaY, 1.0,
+                        "Dragging must pan a fitting axis instead of recentering it");
+                assertEquals(after.getMinX(), before.getMinX(), 1.0,
+                        "Dragging vertically must not shift the horizontal position");
+            } catch (Exception ex) {
+                throw new RuntimeException(ex);
+            } finally {
+                panel.clearAll();
+                Configuration.useRibbonInterface.set(ribbon);
+            }
+        });
+    }
+
+    @Test
+    public void transformModePanMovesPreviewInsteadOfTransformationPoint() throws Exception {
+        if (GraphicsEnvironment.isHeadless()) {
+            throw new SkipException("ImagePanel requires a desktop graphics environment");
+        }
+        SwingUtilities.invokeAndWait(() -> {
+            AppStrings.setResourceClass(MainFrame.class);
+            boolean ribbon = Configuration.useRibbonInterface.get();
+            Configuration.useRibbonInterface.set(false);
+            ImagePanel panel = new ImagePanel();
+            try {
+                SWF swf = ShapeSceneEditTest.scene().getSwf();
+                swf.setFile("pan-transform-mode.swf");
+                swf.displayRect = new RECT(0, 20000, 0, 8000);
+                panel.setSize(800, 600);
+                panel.doLayout();
+                panel.setTimelined(swf, swf, 0, true, false, true, true, true, false, true, true, false);
+                panel.gotoFrame(1);
+                panel.setTransformSelectionMode(true);
+                panel.freeTransformDepth(1);
+                panel.setRegistrationPoint(new Point2D.Double(1000, 1200));
+                Zoom zoom = new Zoom();
+                zoom.value = 1;
+                panel.zoom(zoom);
+                Component canvas = (Component) field(panel, "iconPanel");
+                settle(panel, canvas);
+
+                Point2D registrationBefore = panel.getRegistrationPoint();
+                assertTrue(registrationBefore != null);
+                Point2D registrationStart = new Point2D.Double(registrationBefore.getX(), registrationBefore.getY());
+                Rectangle2D before = sceneBounds(panel);
+                Point start = new Point(700, 180);
+                int deltaY = 80;
+                mouse(canvas, MouseEvent.MOUSE_PRESSED, start);
+                mouse(canvas, MouseEvent.MOUSE_DRAGGED, new Point(start.x, start.y + deltaY));
+                mouse(canvas, MouseEvent.MOUSE_RELEASED, new Point(start.x, start.y + deltaY));
+                settle(panel, canvas);
+
+                Rectangle2D after = sceneBounds(panel);
+                assertEquals(after.getMinY(), before.getMinY() + deltaY, 1.0,
+                        "The preview must move with the drag");
+                Point2D registrationAfter = panel.getRegistrationPoint();
+                assertEquals(registrationAfter.getX(), registrationStart.getX(), 1e-6,
+                        "Panning must not move the transformation point");
+                assertEquals(registrationAfter.getY(), registrationStart.getY(), 1e-6,
+                        "Panning must not move the transformation point");
             } catch (Exception ex) {
                 throw new RuntimeException(ex);
             } finally {
