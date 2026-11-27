@@ -174,6 +174,12 @@ The current SWF file is the input. Unsaved changes are saved first. The script r
 
 The `castle-tools` repository path must be configured and must pass the repository check. The destination `.pak` file is overwritten when it already exists.
 
+## Transform invisible objects
+
+Objects with empty bounds, such as empty sprites, now get a transform frame in the preview.
+The frame is a 1 by 1 pixel box centered on the placement origin at 100% preview zoom.
+Move, resize, rotate, skew and the transform panel fields work on this frame, so an invisible object can be transformed like a regular object.
+
 ## Attribute editing in Editor Mode
 
 In **Editor Mode**, the **Save** and **Cancel** buttons of the Attributes pane become enabled as soon as a value editor opens.

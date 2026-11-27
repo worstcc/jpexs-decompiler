@@ -273,6 +273,8 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
     private static final int TOLERANCE_SCALESHEAR = 8;
 
+    private static final double EMPTY_OBJECT_BOX_SIZE = 1;
+
     private static final int TOLERANCE_ROTATE = 30;
     private static final int REGISTRATION_TOLERANCE = 8;
 
@@ -7653,7 +7655,8 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                             Rectangle2D dtRect2D = new Rectangle2D.Double(dtRect.Xmin, dtRect.Ymin, dtRect.getWidth(), dtRect.getHeight());
                             Shape outline = transformation.toTransform().createTransformedShape(dtRect2D);
                             //dt.getOutline(dframe, time, ds.ratio, renderContext, Matrix.getScaleInstance(1 / SWF.unitDivisor).concatenate(m.concatenate(new Matrix(ds.matrix))), true, viewRect, zoom);
-                            Rectangle bounds = outline.getBounds();
+                            Rectangle bounds = dtRect.getWidth() == 0 && dtRect.getHeight() == 0
+                                    ? emptyObjectBounds(transformation).getBounds() : outline.getBounds();
                             gg.setStroke(new BasicStroke(2.0f,
                                     BasicStroke.CAP_BUTT,
                                     BasicStroke.JOIN_MITER,
@@ -7702,10 +7705,18 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                             Shape tempOutline = dt.getOutline(true, dframe, time, ds.ratio, renderContext, tMatrix, true, viewRect, zoom);
                             gg.setStroke(new BasicStroke(1));
                             gg.setPaint(Color.black);
-                            gg.draw(tempOutline);
+                            Rectangle tempBounds = tempOutline.getBounds();
+                            if (tempBounds.getWidth() == 0 && tempBounds.getHeight() == 0) {
+                                gg.draw(emptyObjectBounds(tMatrix));
+                            } else {
+                                gg.draw(tempOutline);
+                            }
                         }
 
                         Rectangle bounds = outline.getBounds();
+                        if (bounds.getWidth() == 0 && bounds.getHeight() == 0) {
+                            bounds = emptyObjectBounds(transform2).getBounds();
+                        }
                         if (totalBounds == null) {
                             totalBounds = new Rectangle(bounds);
                         } else {
@@ -8985,6 +8996,17 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         return new Rectangle2D.Double(topLeft.getX(), topLeft.getY(), bottomRight.getX() - topLeft.getX(), bottomRight.getY() - topLeft.getY());
     }
 
+    private static boolean isEmptyObjectBounds(Rectangle2D bounds) {
+        return bounds.getWidth() == 0 && bounds.getHeight() == 0;
+    }
+
+    private static Rectangle2D emptyObjectBounds(Matrix localToTarget) {
+        double half = EMPTY_OBJECT_BOX_SIZE / 2.0 * SWF.unitDivisor;
+        Shape box = localToTarget.toTransform().createTransformedShape(
+                new Rectangle2D.Double(-half, -half, half * 2, half * 2));
+        return box.getBounds2D();
+    }
+
     private Rectangle2D getTransformBounds() {
         return getTransformBounds(getNewMatrix());
     }
@@ -9040,12 +9062,16 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                         if (lowQuality) {
                             zoomDouble /= LQ_FACTOR;
                         }
-                        Shape outline = dt.getOutline(true, dframe, time, ds.ratio, renderContext, b.concatenate(new Matrix(ds.matrix)), true, _viewRect, zoomDouble);
+                        Matrix objectMatrix = b.concatenate(new Matrix(ds.matrix));
+                        Shape outline = dt.getOutline(true, dframe, time, ds.ratio, renderContext, objectMatrix, true, _viewRect, zoomDouble);
+                        Rectangle2D objectBounds = outline.getBounds2D();
+                        if (isEmptyObjectBounds(objectBounds)) {
+                            objectBounds = emptyObjectBounds(objectMatrix);
+                        }
                         if (totalBounds == null) {
-                            Rectangle2D r = outline.getBounds2D();
-                            totalBounds = new Rectangle2D.Double(r.getX(), r.getY(), r.getWidth(), r.getHeight());
+                            totalBounds = new Rectangle2D.Double(objectBounds.getX(), objectBounds.getY(), objectBounds.getWidth(), objectBounds.getHeight());
                         } else {
-                            totalBounds.add(outline.getBounds2D());
+                            totalBounds.add(objectBounds);
                         }
                     }
                 }
