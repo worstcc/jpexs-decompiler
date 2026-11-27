@@ -1,0 +1,149 @@
+name: worstcc release
+
+on:
+  workflow_run:
+    workflows:
+      - Build
+    types:
+      - completed
+    branches:
+      - worstcc
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: worstcc-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish nightly release
+    if: github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout built commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Compute release version
+        id: version
+        env:
+          UPSTREAM_REPO: https://github.com/jindrapetrik/jpexs-decompiler.git
+        run: |
+          set -euo pipefail
+
+          git fetch --tags --force origin
+
+          UPSTREAM_NIGHTLY=$(git ls-remote --tags --refs "$UPSTREAM_REPO" 'nightly*' \
+            | awk -F/ '{print $NF}' \
+            | grep -E '^nightly[0-9]+$' \
+            | sort -V \
+            | tail -1)
+          if [ -z "$UPSTREAM_NIGHTLY" ]; then
+            echo "No upstream nightly tag found" >&2
+            exit 1
+          fi
+          UPSTREAM_NIGHTLY_NUMBER=${UPSTREAM_NIGHTLY#nightly}
+
+          git fetch --no-tags --depth=1 "$UPSTREAM_REPO" \
+            "refs/tags/${UPSTREAM_NIGHTLY}:refs/tags/upstream-${UPSTREAM_NIGHTLY}"
+
+          BASE_VERSION=$(git show "refs/tags/upstream-${UPSTREAM_NIGHTLY}:CHANGELOG.md" \
+            | sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' \
+            | head -1)
+          if [ -z "$BASE_VERSION" ]; then
+            echo "Cannot read base version from ${UPSTREAM_NIGHTLY}" >&2
+            exit 1
+          fi
+
+          PREVIOUS_NUMBER=$(git tag -l 'worstcc*' \
+            | sed -n 's/^worstcc\([0-9]\+\)$/\1/p' \
+            | sort -n \
+            | tail -1)
+          if [ -z "$PREVIOUS_NUMBER" ]; then
+            WORSTCC_NUMBER=1
+            PREVIOUS_TAG=""
+          else
+            WORSTCC_NUMBER=$((PREVIOUS_NUMBER + 1))
+            PREVIOUS_TAG="worstcc${PREVIOUS_NUMBER}"
+          fi
+
+          RELEASE_TAG="worstcc${WORSTCC_NUMBER}"
+          RELEASE_TITLE="JPEXS Free Flash Decompiler ${BASE_VERSION} nightly build ${UPSTREAM_NIGHTLY_NUMBER} (worstcc ${WORSTCC_NUMBER})"
+          RELEASE_ASSET="ffdec_${BASE_VERSION}_nightly${UPSTREAM_NIGHTLY_NUMBER}_worstcc${WORSTCC_NUMBER}.zip"
+
+          {
+            echo "base=${BASE_VERSION}"
+            echo "upstream_nightly=${UPSTREAM_NIGHTLY}"
+            echo "upstream_nightly_number=${UPSTREAM_NIGHTLY_NUMBER}"
+            echo "worstcc_number=${WORSTCC_NUMBER}"
+            echo "previous_tag=${PREVIOUS_TAG}"
+            echo "tag=${RELEASE_TAG}"
+            echo "title=${RELEASE_TITLE}"
+            echo "asset=${RELEASE_ASSET}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download build artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: release
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+
+      - name: Create release archive
+        env:
+          ASSET: ${{ steps.version.outputs.asset }}
+        run: |
+          set -euo pipefail
+          cd release
+          zip -qr "../${ASSET}" .
+
+      - name: Write release notes
+        env:
+          BASE_VERSION: ${{ steps.version.outputs.base }}
+          UPSTREAM_NIGHTLY: ${{ steps.version.outputs.upstream_nightly }}
+          UPSTREAM_NIGHTLY_NUMBER: ${{ steps.version.outputs.upstream_nightly_number }}
+          WORSTCC_NUMBER: ${{ steps.version.outputs.worstcc_number }}
+          PREVIOUS_TAG: ${{ steps.version.outputs.previous_tag }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+
+          {
+            echo "Nightly build from the \`worstcc\` branch."
+            echo
+            echo "- Upstream baseline: \`${UPSTREAM_NIGHTLY}\` (version ${BASE_VERSION})"
+            echo "- Fork build: worstcc ${WORSTCC_NUMBER}"
+            echo "- Commit: \`${SHA}\`"
+            echo "- Artifacts are unsigned."
+            if [ -n "$PREVIOUS_TAG" ]; then
+              echo
+              echo "### Changes since ${PREVIOUS_TAG}"
+              echo
+              echo '```'
+              git log --oneline --no-merges "${PREVIOUS_TAG}..HEAD"
+              echo '```'
+            fi
+          } > release_notes.md
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_TITLE: ${{ steps.version.outputs.title }}
+          RELEASE_ASSET: ${{ steps.version.outputs.asset }}
+        run: |
+          set -euo pipefail
+          gh release create "$RELEASE_TAG" "$RELEASE_ASSET" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "${{ github.event.workflow_run.head_sha }}" \
+            --title "$RELEASE_TITLE" \
+            --notes-file release_notes.md \
+            --prerelease
