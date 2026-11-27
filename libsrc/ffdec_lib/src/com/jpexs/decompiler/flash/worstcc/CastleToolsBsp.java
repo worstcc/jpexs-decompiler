@@ -141,14 +141,6 @@ public final class CastleToolsBsp {
      * Runs a bsp.rb command and waits for it to finish.
      *
      * @param command Command line
-     * @return Result with the exit code and the captured output
-     * @throws IOException On I/O error
-     * @throws InterruptedException On interrupt
-     */
-    /**
-     * Runs a bsp.rb command and waits for it to finish.
-     *
-     * @param command Command line
      * @param processListener Listener called with the started process, may be
      * null
      * @return Result with the exit code and the captured output
