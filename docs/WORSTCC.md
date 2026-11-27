@@ -71,7 +71,7 @@ When the scan reaches a `DoABC` or `DoABC2` tag, the current depth is increased 
 
 If the result would exceed depth `65535`, the SWF stays unchanged and an error dialog is shown.
 
-## BSP tools (commit a99f8121)
+## BSP tools
 
 Added Castle Crashers BSP line editing support. A BSP line is a `DefineSprite` with placements named `bsp1` and `bsp2`, plus a `DoAction` tag that assigns the collision type to `n_type`.
 
@@ -88,7 +88,7 @@ The transform panel shows a **BSP** card when the selected placement uses a BSP 
 
 Applying the points builds a matrix that maps the sprite-local `bsp1`/`bsp2` endpoints onto the picked world positions, preserving scale and rotation.
 
-Launcher changes in the same commit harden Java version detection and add the `FFDEC_JVM_OPTS` environment variable, with defaults for RAM usage and G1 GC.
+Launcher changes harden Java version detection and add the `FFDEC_JVM_OPTS` environment variable, with defaults for RAM usage and G1 GC.
 
 ## Linux font antialiasing
 
@@ -191,3 +191,8 @@ Pressing **Save** commits the open value editor before saving the tag.
 Dragging the SWF preview now pans axes that fit the viewport. A zoomed-out scene is no longer recentered during the drag, so vertical and horizontal movement are not restricted on a fitting axis.
 
 In transform mode, dragging the preview moves the preview together with the transformation point. The transformation point no longer moves on its own.
+
+## Undo hotkey
+
+`Ctrl+Z` triggers undo when the main window is active and focus is not in a text input. Text inputs keep their own undo.
+In interfaces that do not use the system application menu, the **File / History / Undo** menu item shows the `Ctrl+Z` shortcut.

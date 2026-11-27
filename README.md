@@ -1,3 +1,33 @@
+# fork changes
+
+## Features
+
+- **Sort tags** — orders tags by placement, moves unused tags to the end, and renumbers character IDs.
+- **Merge duplicate tags** — merges identical character definitions while keeping exported characters separate.
+- **Cleanup tag list** — removes `SoundStreamHead2` tags and duplicate `ExportAssets` tags, including inside sprites.
+- **Set hasEndTag for sprites** — sets the flag on all sprites, with a default for new sprites.
+- **Clone with next highest depth** — clones `PlaceObject` tags and assigns the next free depth.
+- **Re-order depths** — renumbers sprite depths with configurable object and layer increments.
+- **BSP tools** — picks, snaps, drags, and edits Castle Crashers BSP line endpoints in the preview.
+- **castle-tools integration** — configures repository and Castle Crashers paths for BSP and sync scripts.
+- **Save file to game** — runs `syncScripts.rb` and `compile.rb` and imports the SWF into the game.
+- **Create BSP** — creates BSP files through castle-tools with save, vanilla, unbalanced, and `--brec` options.
+- **Preview background color** — stores and restores the chosen preview color.
+- **PauseSound tag** — decodes tag type 142 for the `castle_crashers` profile.
+- **Transform invisible objects** — transforms empty sprites through a 1×1 preview frame.
+
+## Fixes
+
+- **Linux font antialiasing** — enabled by the application, so launchers no longer need the JVM flag.
+- **Native file dialogs** — uses the XDG Desktop Portal on Linux with AWT fallback.
+- **Classic menu imports** — Create tag from file items work in the classic menu.
+- **Tag list font smoothing** — applies desktop text hints in the ribbon interface.
+- **Editor Mode attributes** — Save and Cancel enable as soon as an editor opens.
+- **Preview panning** — zoomed-out scenes no longer recenter during drag.
+- **Undo hotkey** — `Ctrl+Z` restored for the main window and ignored while typing.
+
+---
+
 # JPEXS Free Flash Decompiler
 ![Build passing badge](https://github.com/jindrapetrik/jpexs-decompiler/actions/workflows/build.yml/badge.svg?branch=dev)
 
