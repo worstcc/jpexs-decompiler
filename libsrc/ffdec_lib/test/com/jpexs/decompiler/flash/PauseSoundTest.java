@@ -58,7 +58,7 @@ public class PauseSoundTest {
         SWF swf = readSwf(payload, true);
         assertTrue(swf.getTags().get(0) instanceof PauseSound);
         PauseSound pauseSound = (PauseSound) swf.getTags().get(0);
-        assertEquals(pauseSound.soundId, 1L);
+        assertEquals(pauseSound.characterId, 1L);
         assertEquals(pauseSound.unknownData.getLength(), 4);
         assertEquals(pauseSound.getName(), "PauseSound (id: 1)");
 
