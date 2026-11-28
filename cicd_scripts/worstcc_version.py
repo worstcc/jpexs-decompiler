@@ -182,39 +182,22 @@ def release_notes(base, nightly_number, tag, asset, previous_tag):
 
 
 def parse_args():
-    notes_path = None
-    worstcc_override = None
     args = sys.argv[1:]
-    index = 0
-    while index < len(args):
-        if args[index] == "--notes" and index + 1 < len(args):
-            notes_path = Path(args[index + 1])
-            index += 2
-        elif args[index] == "--worstcc" and index + 1 < len(args):
-            worstcc_override = int(args[index + 1])
-            index += 2
-        else:
-            print(
-                "usage: worstcc_version.py [--notes PATH] [--worstcc NUMBER]",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-    return notes_path, worstcc_override
+    if not args:
+        return None
+    if len(args) == 2 and args[0] == "--notes":
+        return Path(args[1])
+    print("usage: worstcc_version.py [--notes PATH]", file=sys.stderr)
+    sys.exit(1)
 
 
 def main():
-    notes_path, worstcc_override = parse_args()
+    notes_path = parse_args()
     nightly_tag = latest_upstream_nightly()
     nightly_number = int(nightly_tag.replace("nightly", ""))
     base = base_version(nightly_tag)
     major, minor, release = (int(part) for part in base.split("."))
     worstcc_number, previous_tag = worstcc_numbers()
-
-    if worstcc_override is not None:
-        worstcc_number = worstcc_override
-        previous_tag = (
-            f"worstcc{worstcc_number - 1}" if worstcc_number > 1 else ""
-        )
 
     now = datetime.datetime.now().astimezone()
     VERSION_FILE.write_text(
