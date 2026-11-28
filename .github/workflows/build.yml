@@ -38,7 +38,7 @@ jobs:
         run: ant worstcc-version build test
 
       - name: Upload dist
-        uses: actions/upload-artifact@v8
+        uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
