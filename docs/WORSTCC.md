@@ -206,3 +206,7 @@ Editing frames in the Simple editor now refreshes the tag tree and the tag list 
 The transform frame of a selection with more than 100 objects now uses the character bounds instead of the full outline geometry.
 The same applies when a single large sprite has more than 100 placed objects, such as the level sprite of a Castle Crashers level.
 Selections of this size no longer spend seconds building outlines on every preview update. The frame can be slightly larger than the exact object outline when shapes are rotated.
+
+## Sprite transform with inherited matrices
+
+Transforming a sprite from the preview now moves every object inside the sprite. An object whose `PlaceObject` tag has no matrix inherits the matrix of the previous placement at the same depth, or starts with the identity matrix when it is a new placement. The transformed matrix is stored on the tag and `placeFlagHasMatrix` is set, so the object moves with the rest of the sprite. A `RemoveObject` tag clears the inherited matrix for its depth.

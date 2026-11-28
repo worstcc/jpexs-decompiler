@@ -27,6 +27,7 @@
 - **Undo hotkey** — `Ctrl+Z` restored for the main window and ignored while typing.
 - **Simple editor tag list refresh** — deleted objects leave the tag list immediately, without saving first.
 - **Large selection transform frame** — bounds replace outline geometry above 100 objects in a selection or sprite.
+- **Sprite transform without a matrix** — objects without `placeFlagHasMatrix` are transformed too.
 
 ---
 

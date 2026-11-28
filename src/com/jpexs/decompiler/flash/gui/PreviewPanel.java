@@ -59,6 +59,7 @@ import com.jpexs.decompiler.flash.tags.base.FontTag;
 import com.jpexs.decompiler.flash.tags.base.ImageTag;
 import com.jpexs.decompiler.flash.tags.base.MorphShapeTag;
 import com.jpexs.decompiler.flash.tags.base.PlaceObjectTypeTag;
+import com.jpexs.decompiler.flash.tags.base.RemoveTag;
 import com.jpexs.decompiler.flash.tags.base.ShapeTag;
 import com.jpexs.decompiler.flash.tags.base.TextTag;
 import com.jpexs.decompiler.flash.timeline.DepthState;
@@ -3673,6 +3674,33 @@ public class PreviewPanel extends JPersistentSplitPane implements TagEditorPanel
         return false;
     }
 
+    static void applySpriteTransform(DefineSpriteTag sprite, Matrix matrix) {
+        Map<Integer, MATRIX> matrices = new HashMap<>();
+        for (Tag t : sprite.getTags()) {
+            if (t instanceof PlaceObjectTypeTag) {
+                PlaceObjectTypeTag pt = (PlaceObjectTypeTag) t;
+                int depth = pt.getDepth();
+                MATRIX placeMatrix = pt.getMatrix();
+                if (placeMatrix == null) {
+                    // A move inherits the matrix from the previous placement at this depth,
+                    // while a new placement starts with the identity matrix.
+                    placeMatrix = pt.flagMove() ? matrices.get(depth) : null;
+                    if (placeMatrix == null) {
+                        placeMatrix = new MATRIX();
+                    }
+                }
+                MATRIX transformedMatrix = new Matrix(placeMatrix).preConcatenate(matrix).toMATRIX();
+                pt.setMatrix(transformedMatrix);
+                pt.setPlaceFlagHasMatrix(true);
+                pt.setModified(true);
+                matrices.put(depth, placeMatrix);
+            } else if (t instanceof RemoveTag) {
+                matrices.remove(((RemoveTag) t).getDepth());
+            }
+        }
+        sprite.resetTimeline();
+    }
+
     static void applyPlaceObjectTransform(PlaceObjectTypeTag placeTag, int frame, Matrix matrix) {
         MATRIX originalMatrix = placeTag.getMatrix();
         if (originalMatrix == null) {
@@ -4161,18 +4189,7 @@ public class PreviewPanel extends JPersistentSplitPane implements TagEditorPanel
                 button.setModified(true);
                 button.resetTimeline();
             } else if (character instanceof DefineSpriteTag) {
-                DefineSpriteTag sprite = (DefineSpriteTag) character;
-                for (Tag t : sprite.getTags()) {
-                    if (t instanceof PlaceObjectTypeTag) {
-                        PlaceObjectTypeTag pt = (PlaceObjectTypeTag) t;
-                        MATRIX placeMatrix = pt.getMatrix();
-                        if (placeMatrix != null) {
-                            pt.setMatrix(new Matrix(placeMatrix).preConcatenate(matrix).toMATRIX());
-                            pt.setModified(true);
-                        }
-                    }
-                }
-                sprite.resetTimeline();
+                applySpriteTransform((DefineSpriteTag) character, matrix);
                 replaceSpriteButton.setVisible(true);
             }
             mainPanel.clearEditingStatus();

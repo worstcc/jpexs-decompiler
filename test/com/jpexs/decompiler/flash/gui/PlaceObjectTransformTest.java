@@ -16,6 +16,7 @@ import com.jpexs.decompiler.flash.tags.DefineSpriteTag;
 import com.jpexs.decompiler.flash.tags.PlaceObject2Tag;
 import com.jpexs.decompiler.flash.tags.PlaceObject3Tag;
 import com.jpexs.decompiler.flash.tags.PlaceObject4Tag;
+import com.jpexs.decompiler.flash.tags.RemoveObject2Tag;
 import com.jpexs.decompiler.flash.tags.ShowFrameTag;
 import com.jpexs.decompiler.flash.tags.base.PlaceObjectTypeTag;
 import com.jpexs.decompiler.flash.timeline.Timelined;
@@ -91,6 +92,35 @@ public class PlaceObjectTransformTest {
             assertEquals(edited.getMatrix(), transform.concatenate(new Matrix(original)).toMATRIX());
             assertFalse(edited.flagMove());
         }
+    }
+
+    @Test
+    public void spriteTransformMovesObjectsWithoutMatrix() {
+        SWF swf = new SWF();
+        DefineSpriteTag sprite = new DefineSpriteTag(swf);
+        Matrix transform = Matrix.getTranslateInstance(240, -120);
+        MATRIX original = Matrix.getTranslateInstance(100, 200).toMATRIX();
+        PlaceObjectTypeTag initial = place(swf, 2, sprite, false, 1, original);
+        sprite.addTag(new ShowFrameTag(swf));
+        PlaceObjectTypeTag inherited = place(swf, 2, sprite, true, 1, null);
+        RemoveObject2Tag remove = new RemoveObject2Tag(swf);
+        remove.setDepth(1);
+        sprite.addTag(remove);
+        sprite.addTag(new ShowFrameTag(swf));
+        PlaceObjectTypeTag afterRemove = place(swf, 2, sprite, true, 1, null);
+        PlaceObjectTypeTag newPlacement = place(swf, 2, sprite, false, 2, null);
+
+        PreviewPanel.applySpriteTransform(sprite, transform);
+
+        MATRIX expectedInitial = transform.concatenate(new Matrix(original)).toMATRIX();
+        MATRIX expectedIdentity = transform.toMATRIX();
+        assertEquals(initial.getMatrix(), expectedInitial);
+        assertNotNull(inherited.getMatrix());
+        assertEquals(inherited.getMatrix(), expectedInitial);
+        assertNotNull(afterRemove.getMatrix());
+        assertEquals(afterRemove.getMatrix(), expectedIdentity);
+        assertNotNull(newPlacement.getMatrix());
+        assertEquals(newPlacement.getMatrix(), expectedIdentity);
     }
 
     private PlaceObjectTypeTag place(SWF swf, int version, Timelined timeline, boolean move, int depth, MATRIX matrix) {
