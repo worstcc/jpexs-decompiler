@@ -84,7 +84,7 @@ The transform panel shows a **BSP** card when the selected placement uses a BSP 
 - Four X/Y fields edit both endpoints numerically in pixels.
 - Each point can be copied to or pasted from the clipboard as `x;y`.
 - The line type combo lists the BSP types present in the SWF and switches the placement to the selected type.
-- Waypoint sprites show their ID, ordered by X position and then depth.
+- Waypoint sprites show their ID, ordered by X position and then depth. The ID updates while the waypoint is transformed.
 
 Applying the points builds a matrix that maps the sprite-local `bsp1`/`bsp2` endpoints onto the picked world positions, preserving scale and rotation.
 

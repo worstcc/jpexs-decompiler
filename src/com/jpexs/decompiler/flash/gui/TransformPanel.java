@@ -221,6 +221,7 @@ public class TransformPanel extends JPanel {
                 update(newBounds, registrationPoint, registrationPointPosition);
             }
         });
+        imagePanel.addTransformPreviewListener(this::refreshBspWaypointIdLabel);
         //setBorder(BorderFactory.createBevelBorder(BevelBorder.LOWERED));
         this.imagePanel = imagePanel;
         imagePanel.setBspEndpointDragListener(this::bspEndpointDragged);
@@ -717,6 +718,7 @@ public class TransformPanel extends JPanel {
         if (frameObj == null) {
             return -1;
         }
+        Matrix previewMatrix = imagePanel.getTransformPreviewMatrix().concatenate(imagePanel.getOriginalMatrix());
         List<DepthState> waypoints = new ArrayList<>();
         for (DepthState depthState : frameObj.layers.values()) {
             CharacterTag character = depthState.getCharacter();
@@ -725,8 +727,8 @@ public class TransformPanel extends JPanel {
             }
         }
         waypoints.sort((a, b) -> {
-            double ax = a.matrix == null ? 0 : a.matrix.translateX;
-            double bx = b.matrix == null ? 0 : b.matrix.translateX;
+            double ax = getWaypointTranslateX(a, selected.depth, previewMatrix);
+            double bx = getWaypointTranslateX(b, selected.depth, previewMatrix);
             int result = Double.compare(ax, bx);
             return result != 0 ? result : Integer.compare(a.depth, b.depth);
         });
@@ -736,6 +738,13 @@ public class TransformPanel extends JPanel {
             }
         }
         return -1;
+    }
+
+    private static double getWaypointTranslateX(DepthState depthState, int previewDepth, Matrix previewMatrix) {
+        if (depthState.depth == previewDepth && previewMatrix != null) {
+            return previewMatrix.translateX;
+        }
+        return depthState.matrix == null ? 0 : depthState.matrix.translateX;
     }
 
     private void updateBspControls() {
@@ -754,8 +763,7 @@ public class TransformPanel extends JPanel {
             repaint();
         }
         bspWaypointIdLabel.setVisible(showCard);
-        bspWaypointIdLabel.setText(AppStrings.translate("transform.bsp.waypoint").replace("%id%",
-                isBspLine ? "N/A" : Integer.toString(Math.max(waypointId, 0))));
+        updateBspWaypointIdLabel(waypointId, isBspLine);
         if (context == null && bspPicking) {
             cancelBspPicking();
         }
@@ -815,6 +823,18 @@ public class TransformPanel extends JPanel {
                 bspUpdating = false;
             }
         }
+    }
+
+    private void refreshBspWaypointIdLabel() {
+        if (bspWaypointIdLabel == null) {
+            return;
+        }
+        updateBspWaypointIdLabel(getWaypointId(getSelectedPlace()), getBspContext() != null);
+    }
+
+    private void updateBspWaypointIdLabel(int waypointId, boolean isBspLine) {
+        bspWaypointIdLabel.setText(AppStrings.translate("transform.bsp.waypoint").replace("%id%",
+                isBspLine ? "N/A" : Integer.toString(Math.max(waypointId, 0))));
     }
 
     private void setBspPointFieldsEnabled(boolean enabled) {
@@ -913,7 +933,7 @@ public class TransformPanel extends JPanel {
         if (local == null) {
             return null;
         }
-        Matrix matrix = imagePanel.getNewMatrix().concatenate(imagePanel.getOriginalMatrix());
+        Matrix matrix = imagePanel.getTransformPreviewMatrix().concatenate(imagePanel.getOriginalMatrix());
         return matrix.toTransform().transform(local, null);
     }
 

@@ -1123,6 +1123,20 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         transformChangeListeners.remove(listener);
     }
 
+    private final List<Runnable> transformPreviewListeners = new ArrayList<>();
+
+    /**
+     * Registers a listener that is notified while a transform drag is in
+     * progress, before the transform is committed on mouse release.
+     */
+    public void addTransformPreviewListener(Runnable listener) {
+        transformPreviewListeners.add(listener);
+    }
+
+    public void removeTransformPreviewListener(Runnable listener) {
+        transformPreviewListeners.remove(listener);
+    }
+
     public void addPointUpdateListener(PointUpdateListener listener) {
         pointUpdateListeners.add(listener);
     }
@@ -1139,6 +1153,12 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
     private void fireTransformChanged() {
         for (Runnable listener : transformChangeListeners) {
+            listener.run();
+        }
+    }
+
+    private void fireTransformPreviewChanged() {
+        for (Runnable listener : transformPreviewListeners) {
             listener.run();
         }
     }
@@ -2169,6 +2189,18 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
             return new Matrix();
         }
         return transform;
+    }
+
+    /**
+     * Returns the transform currently shown in the preview, including an
+     * in-progress transform drag that has not been committed yet.
+     */
+    public Matrix getTransformPreviewMatrix() {
+        AffineTransform updated = transformUpdated;
+        if (updated != null) {
+            return new Matrix(updated);
+        }
+        return getNewMatrix();
     }
 
     public Matrix getOriginalMatrix() {
@@ -4573,6 +4605,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
                         transformUpdated = newTransform;
                         registrationPointUpdated = newRegistrationPoint;
+                        fireTransformPreviewChanged();
                         repaint();
                         return;
                     }
@@ -5012,6 +5045,10 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                             transformUpdated = newTransform;
                             registrationPointUpdated = newRegistrationPoint;
                             repaint();
+                        }
+
+                        if (transformUpdated != null) {
+                            fireTransformPreviewChanged();
                         }
                     }
                 }
