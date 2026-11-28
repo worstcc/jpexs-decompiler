@@ -200,3 +200,9 @@ In interfaces that do not use the system application menu, the **File / History 
 ## Tag list refresh after Simple editor edits
 
 Editing frames in the Simple editor now refreshes the tag tree and the tag list after the change. Deleted objects and their placement tags disappear from the tag list immediately instead of staying visible until the SWF is saved. Undo and redo refresh the lists in the same way.
+
+## Large selection transform frame
+
+The transform frame of a selection with more than 100 objects now uses the character bounds instead of the full outline geometry.
+The same applies when a single large sprite has more than 100 placed objects, such as the level sprite of a Castle Crashers level.
+Selections of this size no longer spend seconds building outlines on every preview update. The frame can be slightly larger than the exact object outline when shapes are rotated.

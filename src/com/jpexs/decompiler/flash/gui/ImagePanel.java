@@ -275,6 +275,13 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
     private static final double EMPTY_OBJECT_BOX_SIZE = 1;
 
+    /**
+     * Above this many drawables, the transform frame is built from the cheap
+     * character bounds instead of the full outline geometry. Building outlines
+     * for a large selection or a large sprite takes seconds per redraw.
+     */
+    private static final int MAX_SELECTION_OUTLINE_OBJECTS = 100;
+
     private static final int TOLERANCE_ROTATE = 30;
     private static final int REGISTRATION_TOLERANCE = 8;
 
@@ -7727,6 +7734,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
             }
         }
 
+        boolean fastSelectionBounds = isLargeSelection(selectedDepths, fr, time);
         Rectangle totalBounds = null;
         for (int i = 0; i < selectedDepths.size(); i++) {
             int selectedDepth = selectedDepths.get(i);
@@ -7755,25 +7763,37 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
                         transform2 = transform.concatenate(new Matrix(ds.matrix));
 
-                        Shape outline = dt.getOutline(true, dframe, time, ds.ratio, renderContext, transform2, true, viewRect, zoom);
+                        Shape outline = fastSelectionBounds ? null
+                                : dt.getOutline(true, dframe, time, ds.ratio, renderContext, transform2, true, viewRect, zoom);
 
                         if (temporaryMatrix != null) {
                             Matrix tMatrix = temporaryMatrix;
                             tMatrix = tMatrix.concatenate(new Matrix(ds.matrix));
-                            Shape tempOutline = dt.getOutline(true, dframe, time, ds.ratio, renderContext, tMatrix, true, viewRect, zoom);
                             gg.setStroke(new BasicStroke(1));
                             gg.setPaint(Color.black);
-                            Rectangle tempBounds = tempOutline.getBounds();
-                            if (tempBounds.getWidth() == 0 && tempBounds.getHeight() == 0) {
-                                gg.draw(emptyObjectBounds(tMatrix));
+                            if (fastSelectionBounds) {
+                                Rectangle2D tempBounds = getFastDrawableBounds(dt, dframe, time, tMatrix, new HashSet<>());
+                                gg.draw(tempBounds == null ? emptyObjectBounds(tMatrix) : tempBounds);
                             } else {
-                                gg.draw(tempOutline);
+                                Shape tempOutline = dt.getOutline(true, dframe, time, ds.ratio, renderContext, tMatrix, true, viewRect, zoom);
+                                Rectangle tempBounds = tempOutline.getBounds();
+                                if (tempBounds.getWidth() == 0 && tempBounds.getHeight() == 0) {
+                                    gg.draw(emptyObjectBounds(tMatrix));
+                                } else {
+                                    gg.draw(tempOutline);
+                                }
                             }
                         }
 
-                        Rectangle bounds = outline.getBounds();
-                        if (bounds.getWidth() == 0 && bounds.getHeight() == 0) {
-                            bounds = emptyObjectBounds(transform2).getBounds();
+                        Rectangle bounds;
+                        if (outline == null) {
+                            Rectangle2D fastBounds = getFastDrawableBounds(dt, dframe, time, transform2, new HashSet<>());
+                            bounds = fastBounds == null ? emptyObjectBounds(transform2).getBounds() : fastBounds.getBounds();
+                        } else {
+                            bounds = outline.getBounds();
+                            if (bounds.getWidth() == 0 && bounds.getHeight() == 0) {
+                                bounds = emptyObjectBounds(transform2).getBounds();
+                            }
                         }
                         if (totalBounds == null) {
                             totalBounds = new Rectangle(bounds);
@@ -9066,6 +9086,138 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         return box.getBounds2D();
     }
 
+    /**
+     * Cheap replacement for {@link DrawableTag#getOutline} when a selection is
+     * too large for outline geometry. Uses the character bounds instead.
+     */
+    private static Rectangle2D getCharacterBounds(DrawableTag dt, Matrix localToTarget) {
+        RECT rect = dt.getRect();
+        if (rect == null || (rect.getWidth() == 0 && rect.getHeight() == 0)) {
+            return emptyObjectBounds(localToTarget);
+        }
+        return localToTarget.toTransform().createTransformedShape(
+                new Rectangle2D.Double(rect.Xmin, rect.Ymin, rect.getWidth(), rect.getHeight())).getBounds2D();
+    }
+
+    /**
+     * Checks whether building outline geometry for the selection would be too
+     * expensive. Counts the drawables in the current frame subtree and stops at
+     * the limit.
+     */
+    private static boolean isLargeSelection(List<Integer> selectedDepths, Frame frame, int time) {
+        if (selectedDepths.size() > MAX_SELECTION_OUTLINE_OBJECTS) {
+            return true;
+        }
+        if (frame == null) {
+            return false;
+        }
+        int count = 0;
+        for (int selectedDepth : selectedDepths) {
+            DepthState ds = frame.layers.get(selectedDepth);
+            if (ds == null) {
+                continue;
+            }
+            CharacterTag cht = ds.getCharacter();
+            if (!(cht instanceof DrawableTag)) {
+                continue;
+            }
+            count++;
+            DrawableTag dt = (DrawableTag) cht;
+            count += countDrawableSubtree(dt, getDrawableFrame(dt, time), time, new HashSet<>(), MAX_SELECTION_OUTLINE_OBJECTS - count);
+            if (count >= MAX_SELECTION_OUTLINE_OBJECTS) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int countDrawableSubtree(DrawableTag dt, int frame, int time, Set<Integer> path, int limit) {
+        if (!(dt instanceof Timelined) || limit <= 0) {
+            return 0;
+        }
+        Frame frameObj = ((Timelined) dt).getTimeline().getFrame(frame);
+        if (frameObj == null) {
+            return 0;
+        }
+        int count = 0;
+        for (DepthState ds : frameObj.layers.values()) {
+            if (ds == null || !ds.isVisible) {
+                continue;
+            }
+            CharacterTag cht = ds.getCharacter();
+            if (!(cht instanceof DrawableTag)) {
+                continue;
+            }
+            count++;
+            if (count >= limit) {
+                return count;
+            }
+            if (path.add(cht.getCharacterId())) {
+                DrawableTag child = (DrawableTag) cht;
+                count += countDrawableSubtree(child, getDrawableFrame(child, time), time, path, limit - count);
+                path.remove(cht.getCharacterId());
+                if (count >= limit) {
+                    return count;
+                }
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Bounds-only replacement for {@link DrawableTag#getOutline} that unions
+     * the character rectangles instead of building outline geometry. Returns
+     * null for an empty sprite frame.
+     */
+    private static Rectangle2D getFastDrawableBounds(DrawableTag dt, int frame, int time, Matrix localToTarget, Set<Integer> path) {
+        if (!(dt instanceof Timelined)) {
+            return getCharacterBounds(dt, localToTarget);
+        }
+        Frame frameObj = ((Timelined) dt).getTimeline().getFrame(frame);
+        if (frameObj == null) {
+            return null;
+        }
+        Rectangle2D totalBounds = null;
+        for (DepthState ds : frameObj.layers.values()) {
+            if (ds == null || !ds.isVisible) {
+                continue;
+            }
+            CharacterTag cht = ds.getCharacter();
+            if (!(cht instanceof DrawableTag)) {
+                continue;
+            }
+            DrawableTag child = (DrawableTag) cht;
+            Matrix childMatrix = localToTarget.concatenate(new Matrix(ds.getDrawingMatrix()));
+            Rectangle2D childBounds;
+            if (child instanceof Timelined && path.add(cht.getCharacterId())) {
+                childBounds = getFastDrawableBounds(child, getDrawableFrame(child, time), time, childMatrix, path);
+                path.remove(cht.getCharacterId());
+            } else {
+                childBounds = getCharacterBounds(child, childMatrix);
+            }
+            if (childBounds == null) {
+                continue;
+            }
+            if (totalBounds == null) {
+                totalBounds = new Rectangle2D.Double(childBounds.getX(), childBounds.getY(), childBounds.getWidth(), childBounds.getHeight());
+            } else {
+                totalBounds.add(childBounds);
+            }
+        }
+        return totalBounds;
+    }
+
+    private static int getDrawableFrame(DrawableTag dt, int time) {
+        int drawableFrameCount = dt.getNumFrames();
+        if (drawableFrameCount == 0) {
+            drawableFrameCount = 1;
+        }
+        if (dt instanceof ButtonTag) {
+            return ButtonTag.FRAME_HITTEST;
+        }
+        return time % drawableFrameCount;
+    }
+
     private Rectangle2D getTransformBounds() {
         return getTransformBounds(getNewMatrix());
     }
@@ -9098,6 +9250,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         renderContext.stateUnderCursor = new ArrayList<>();
 
         Rectangle2D totalBounds = null;
+        boolean fastSelectionBounds = isLargeSelection(selectedDepths, timeline.getFrame(frame), time);
         for (int selectedDepth : selectedDepths) {
             ds = timeline.getFrame(frame).layers.get(selectedDepth);
             if (ds != null) {
@@ -9122,10 +9275,18 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                             zoomDouble /= LQ_FACTOR;
                         }
                         Matrix objectMatrix = b.concatenate(new Matrix(ds.matrix));
-                        Shape outline = dt.getOutline(true, dframe, time, ds.ratio, renderContext, objectMatrix, true, _viewRect, zoomDouble);
-                        Rectangle2D objectBounds = outline.getBounds2D();
-                        if (isEmptyObjectBounds(objectBounds)) {
-                            objectBounds = emptyObjectBounds(objectMatrix);
+                        Rectangle2D objectBounds;
+                        if (fastSelectionBounds) {
+                            objectBounds = getFastDrawableBounds(dt, dframe, time, objectMatrix, new HashSet<>());
+                            if (objectBounds == null) {
+                                objectBounds = emptyObjectBounds(objectMatrix);
+                            }
+                        } else {
+                            Shape outline = dt.getOutline(true, dframe, time, ds.ratio, renderContext, objectMatrix, true, _viewRect, zoomDouble);
+                            objectBounds = outline.getBounds2D();
+                            if (isEmptyObjectBounds(objectBounds)) {
+                                objectBounds = emptyObjectBounds(objectMatrix);
+                            }
                         }
                         if (totalBounds == null) {
                             totalBounds = new Rectangle2D.Double(objectBounds.getX(), objectBounds.getY(), objectBounds.getWidth(), objectBounds.getHeight());
