@@ -2687,6 +2687,16 @@ public class TagTreeContextMenu extends JPopupMenu {
         }
     }
 
+    private void insertDefaultSpriteFrame(DefineSpriteTag sprite, SWF swf) {
+        if (!Configuration.worstccInsertFrameOnSpriteCreation.get()) {
+            return;
+        }
+        ShowFrameTag showFrame = new ShowFrameTag(swf);
+        showFrame.setTimelined(sprite);
+        sprite.addTag(showFrame);
+        sprite.setFrameCount(1);
+    }
+
     private void addTagInsideActionPerformed(ActionEvent evt, TreeItem item, Class<?> cl, TreeNodeType createNodeType) {
         try (MainPanel.EditScope edit = mainPanel.beginEdit("contextmenu.addTag", item.getOpenable())) {
             int id = -1;
@@ -2721,6 +2731,9 @@ public class TagTreeContextMenu extends JPopupMenu {
                 selectedTag = selectPositionDialog.getSelectedTag();
                 try {
                     Tag t = (Tag) cl.getDeclaredConstructor(SWF.class).newInstance(new Object[]{swf});
+                    if (t instanceof DefineSpriteTag && createNodeType != TreeNodeType.SPRITE) {
+                        insertDefaultSpriteFrame((DefineSpriteTag) t, swf);
+                    }
                     t.setTimelined(selectedTimelined);
                     if (selectedTag == null) {
                         selectedTimelined.addTag(t);
@@ -2826,6 +2839,9 @@ public class TagTreeContextMenu extends JPopupMenu {
             try {
                 for (int i = 0; i < addDialog.getTagCount(); i++) {
                     Tag tag = addDialog.getSelectedTagClass().getDeclaredConstructor(SWF.class).newInstance(new Object[]{swf});
+                    if (tag instanceof DefineSpriteTag && addDialog.getCreateNodeType() != TreeNodeType.SPRITE) {
+                        insertDefaultSpriteFrame((DefineSpriteTag) tag, swf);
+                    }
                     tag.setTimelined(selectedTimelined);
                     if (insertionIndex == -1) {
                         selectedTimelined.addTag(tag);
@@ -2868,6 +2884,9 @@ public class TagTreeContextMenu extends JPopupMenu {
             try {
                 SWF swf = (SWF) item.getOpenable();
                 Tag t = (Tag) cl.getDeclaredConstructor(SWF.class).newInstance(new Object[]{swf});
+                if (t instanceof DefineSpriteTag && createNodeType != TreeNodeType.SPRITE) {
+                    insertDefaultSpriteFrame((DefineSpriteTag) t, swf);
+                }
 
                 Timelined timelined = null;
                 int index = -1;
@@ -2920,6 +2939,9 @@ public class TagTreeContextMenu extends JPopupMenu {
             try {
                 SWF swf = (SWF) item.getOpenable();
                 Tag t = (Tag) cl.getDeclaredConstructor(SWF.class).newInstance(new Object[]{swf});
+                if (t instanceof DefineSpriteTag && createNodeType != TreeNodeType.SPRITE) {
+                    insertDefaultSpriteFrame((DefineSpriteTag) t, swf);
+                }
 
                 Timelined timelined = null;
                 int index = -1;
@@ -3921,6 +3943,7 @@ public class TagTreeContextMenu extends JPopupMenu {
                 classSprite.spriteId = classCharacterId;
                 classSprite.hasEndTag = true;
                 classSprite.setTimelined(swf);
+                insertDefaultSpriteFrame(classSprite, swf);
 
                 String exportName = "__Packages." + className;
 
@@ -4771,6 +4794,7 @@ public class TagTreeContextMenu extends JPopupMenu {
             sprite.spriteId = characterId;
             sprite.hasEndTag = true;
             sprite.setTimelined(swf);
+            insertDefaultSpriteFrame(sprite, swf);
 
             String exportName = "__Packages." + className;
 
@@ -5900,6 +5924,9 @@ public class TagTreeContextMenu extends JPopupMenu {
             SWF swf = ((Tag) item).getSwf();
             try {
                 Tag t = (Tag) cl.getDeclaredConstructor(SWF.class).newInstance(new Object[]{swf});
+                if (t instanceof DefineSpriteTag) {
+                    insertDefaultSpriteFrame((DefineSpriteTag) t, swf);
+                }
 
                 //add mapping
                 if (AbstractTagTree.getMappedTagIdsForClass(item.getClass()).contains(id)) {

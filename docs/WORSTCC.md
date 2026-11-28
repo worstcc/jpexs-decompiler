@@ -52,6 +52,12 @@ The **worstcc** menu contains **Set hasEndTag for sprites** below **Cleanup tag 
 
 Advanced settings contain a **worstcc** tab with **Set hasEndTag to true for sprites by default** (`worstccSetHasEndTag`), enabled by default. New sprites get `hasEndTag` set to `true` when this setting is enabled.
 
+## Insert frame on sprite creation
+
+New `DefineSprite` tags created from the tag list menus get one `ShowFrame` tag inside, so the sprite starts with a single empty frame and a frame count of 1. This applies to **Add tag**, **Add multiple tags**, and the class creation actions.
+
+Advanced settings contain **Automatically insert frame on sprite creation** (`worstccInsertFrameOnSpriteCreation`) in the **worstcc** tab, below **Set hasEndTag to true for sprites by default**, enabled by default. Sprites created by import, symbol conversion, and BSP tools are unchanged because those actions create their own frames.
+
 ## Clone with next highest depth
 
 Right-click context menu on `PlaceObject` tags now offers **Clone with next highest depth**.

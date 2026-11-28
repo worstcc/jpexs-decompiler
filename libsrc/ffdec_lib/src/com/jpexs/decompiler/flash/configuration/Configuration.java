@@ -1337,6 +1337,7 @@ public final class Configuration {
 
     @ConfigurationDefaultBoolean(true)
     @ConfigurationCategory("worstcc")
+    @ConfigurationOrder(1)
     public static ConfigurationItem<Boolean> worstccSetHasEndTag = null;
 
     @ConfigurationDefaultColor("#FFFFFF")
@@ -1346,13 +1347,13 @@ public final class Configuration {
     @ConfigurationDefaultString("")
     @ConfigurationCategory("worstcc")
     @ConfigurationDirectory
-    @ConfigurationOrder(1)
+    @ConfigurationOrder(3)
     public static ConfigurationItem<String> worstccCastleToolsPath = null;
 
     @ConfigurationDefaultString("")
     @ConfigurationCategory("worstcc")
     @ConfigurationDirectory
-    @ConfigurationOrder(2)
+    @ConfigurationOrder(4)
     public static ConfigurationItem<String> worstccCastleCrashersPath = null;
 
     @ConfigurationDefaultBoolean(false)
@@ -1375,6 +1376,11 @@ public final class Configuration {
     @ConfigurationDirectory
     @ConfigurationInternal
     public static ConfigurationItem<String> worstccLastSyncScriptsPath = null;
+
+    @ConfigurationDefaultBoolean(true)
+    @ConfigurationCategory("worstcc")
+    @ConfigurationOrder(2)
+    public static ConfigurationItem<Boolean> worstccInsertFrameOnSpriteCreation = null;
 
     private static Map<String, String> configurationDescriptions = new LinkedHashMap<>();
     private static Map<String, String> configurationTitles = new LinkedHashMap<>();
