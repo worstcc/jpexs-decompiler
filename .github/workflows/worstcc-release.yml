@@ -32,51 +32,10 @@ jobs:
 
       - name: Compute release version
         id: version
-        env:
-          UPSTREAM_REPO: https://github.com/jindrapetrik/jpexs-decompiler.git
         run: |
           set -euo pipefail
 
-          git fetch --tags --force origin
-
-          UPSTREAM_NIGHTLY=$(git ls-remote --tags --refs "$UPSTREAM_REPO" 'nightly*' \
-            | awk -F/ '{print $NF}' \
-            | grep -E '^nightly[0-9]+$' \
-            | sort -V \
-            | tail -1)
-          if [ -z "$UPSTREAM_NIGHTLY" ]; then
-            echo "No upstream nightly tag found" >&2
-            exit 1
-          fi
-          UPSTREAM_NIGHTLY_NUMBER=${UPSTREAM_NIGHTLY#nightly}
-
-          git fetch --no-tags --depth=1 "$UPSTREAM_REPO" \
-            "refs/tags/${UPSTREAM_NIGHTLY}:refs/tags/upstream-${UPSTREAM_NIGHTLY}"
-
-          BASE_VERSION=$(git show "refs/tags/upstream-${UPSTREAM_NIGHTLY}:CHANGELOG.md" \
-            | sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' \
-            | head -1)
-          if [ -z "$BASE_VERSION" ]; then
-            echo "Cannot read base version from ${UPSTREAM_NIGHTLY}" >&2
-            exit 1
-          fi
-
-          PREVIOUS_NUMBER=$(git tag -l 'worstcc*' \
-            | sed -n 's/^worstcc\([0-9]\+\)$/\1/p' \
-            | sort -n \
-            | tail -1)
-          if [ -z "$PREVIOUS_NUMBER" ]; then
-            WORSTCC_NUMBER=1
-            PREVIOUS_TAG=""
-          else
-            WORSTCC_NUMBER=$((PREVIOUS_NUMBER + 1))
-            PREVIOUS_TAG="worstcc${PREVIOUS_NUMBER}"
-          fi
-
-          RELEASE_TAG="worstcc${WORSTCC_NUMBER}"
-          RELEASE_TITLE="JPEXS Free Flash Decompiler ${BASE_VERSION} nightly build ${UPSTREAM_NIGHTLY_NUMBER} (worstcc ${WORSTCC_NUMBER})"
-          RELEASE_ASSET="ffdec_${BASE_VERSION}_nightly${UPSTREAM_NIGHTLY_NUMBER}_worstcc${WORSTCC_NUMBER}.zip"
-
+          source <(python3 cicd_scripts/worstcc_version.py)
           {
             echo "base=${BASE_VERSION}"
             echo "upstream_nightly=${UPSTREAM_NIGHTLY}"

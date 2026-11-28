@@ -822,7 +822,14 @@
     <target name="new-version-set">
         <property name="new.version" value="1" />
     </target>
-    
+
+    <target name="worstcc-version">
+        <exec executable="python" failonerror="true">
+            <arg value="cicd_scripts/worstcc_version.py"/>
+        </exec>
+        <property name="new.version" value="1" />
+    </target>
+
     <target name="new-version" depends="new-version-set,all">
         
     </target>
