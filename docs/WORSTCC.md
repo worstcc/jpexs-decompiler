@@ -28,7 +28,9 @@ The **worstcc** menu contains **Merge duplicate tags** below **Sort tags**. The 
 
 **Merge duplicate tags** scans character definition tags for identical content. The first tag in the tag list is kept as the master. Every later tag with the same content is removed, and all references to its character id are changed to the master's character id.
 
-Character ids referenced by `ExportAssets` tags are excluded from merging. Exported characters keep their own definition even when their content is identical to another character.
+Tags whose `forceWriteAsLong` header attribute differs are not merged, because their tag headers would change. `DefineSprite` tags are the exception: sprites merge even when this attribute differs.
+
+An exported character is never removed. It can serve as the master, so unexported duplicates merge into it, but it never merges into another tag.
 
 The scan repeats until no identical tags remain, because merging a character can make its parents identical. Running the command again does not change the SWF.
 

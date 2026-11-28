@@ -6275,7 +6275,8 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
 
     /**
      * Finds character tags with identical content. The first tag in the tag
-     * list is the master for each group.
+     * list is the master for each group. Exported characters can be masters,
+     * but they are never merged away.
      *
      * @return Duplicate to master pairs
      */
@@ -6293,7 +6294,7 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
                 continue;
             }
             CharacterTag characterTag = (CharacterTag) tag;
-            if (characterTag.getCharacterId() < 0 || linkedCharacterIds.contains(characterTag.getCharacterId())) {
+            if (characterTag.getCharacterId() < 0) {
                 continue;
             }
             String signature = getCharacterTagSignature(characterTag);
@@ -6303,7 +6304,7 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
             CharacterTag master = masters.get(signature);
             if (master == null) {
                 masters.put(signature, characterTag);
-            } else if (master != characterTag) {
+            } else if (master != characterTag && !linkedCharacterIds.contains(characterTag.getCharacterId())) {
                 duplicates.add(new AbstractMap.SimpleImmutableEntry<>(characterTag, master));
             }
         }
@@ -6313,6 +6314,8 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
     /**
      * Computes a content signature for a character tag. The character id is
      * excluded from the signature because duplicate tags have different ids.
+     * The {@code forceWriteAsLong} header attribute is part of the signature,
+     * except for sprites, which merge regardless of the attribute.
      *
      * @param characterTag Character tag
      * @return Signature or null when the tag cannot be serialized
@@ -6337,6 +6340,9 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
             digest.update((byte) ((characterTag.getId() >> 8) & 0xff));
             digest.update((byte) ((characterTag.getId() >> 16) & 0xff));
             digest.update((byte) ((characterTag.getId() >> 24) & 0xff));
+            if (!(characterTag instanceof DefineSpriteTag)) {
+                digest.update((byte) (characterTag.forceWriteAsLong ? 1 : 0));
+            }
             digest.update(data);
             byte[] hash = digest.digest();
             StringBuilder signature = new StringBuilder(hash.length * 2);

@@ -46,7 +46,7 @@ public class MergeDuplicateTagsTest {
         return tag;
     }
 
-    private static void sprite(SWF swf, int characterId, int childCharacterId) {
+    private static DefineSpriteTag sprite(SWF swf, int characterId, int childCharacterId) {
         DefineSpriteTag sprite = new DefineSpriteTag(swf);
         sprite.spriteId = characterId;
         sprite.frameCount = 1;
@@ -57,6 +57,7 @@ public class MergeDuplicateTagsTest {
         sprite.addTag(child);
         sprite.addTag(new ShowFrameTag(swf));
         swf.addTag(sprite);
+        return sprite;
     }
 
     @Test
@@ -93,6 +94,27 @@ public class MergeDuplicateTagsTest {
         Assert.assertTrue(swf.mergeDuplicateTags().isEmpty());
         Assert.assertNotNull(swf.getCharacter(1));
         Assert.assertNotNull(swf.getCharacter(2));
+    }
+
+    @Test
+    public void mergesDuplicateIntoExportedCharacterTag() {
+        SWF swf = new SWF();
+        binaryData(swf, 1, (byte) 1);
+        binaryData(swf, 2, (byte) 1);
+        ExportAssetsTag exports = new ExportAssetsTag(swf);
+        exports.tags.add(1);
+        exports.names.add("exported");
+        swf.addTag(exports);
+        PlaceObject2Tag placement = place(swf, 2);
+        swf.addTag(new ShowFrameTag(swf));
+
+        List<SWF.MergedDuplicateTagGroup> groups = swf.mergeDuplicateTags();
+        Assert.assertEquals(groups.size(), 1);
+        Assert.assertEquals(groups.get(0).getMasterId(), 1);
+        Assert.assertEquals(groups.get(0).getDuplicateIds(), Arrays.asList(2));
+        Assert.assertNotNull(swf.getCharacter(1));
+        Assert.assertNull(swf.getCharacter(2));
+        Assert.assertEquals(placement.getCharacterId(), 1);
     }
 
     @Test
@@ -143,5 +165,35 @@ public class MergeDuplicateTagsTest {
         Assert.assertNull(swf.getCharacter(11));
         Assert.assertEquals(placement.getCharacterId(), 10);
         Assert.assertTrue(swf.mergeDuplicateTags().isEmpty());
+    }
+
+    @Test
+    public void doesNotMergeTagsWithDifferentHeaderAttribute() {
+        SWF swf = new SWF();
+        binaryData(swf, 1, (byte) 1);
+        binaryData(swf, 2, (byte) 1).forceWriteAsLong = true;
+        swf.addTag(new ShowFrameTag(swf));
+
+        Assert.assertTrue(swf.mergeDuplicateTags().isEmpty());
+        Assert.assertNotNull(swf.getCharacter(1));
+        Assert.assertNotNull(swf.getCharacter(2));
+    }
+
+    @Test
+    public void mergesSpritesWithDifferentHeaderAttribute() {
+        SWF swf = new SWF();
+        binaryData(swf, 1, (byte) 1);
+        sprite(swf, 10, 1);
+        sprite(swf, 11, 1).forceWriteAsLong = true;
+        PlaceObject2Tag placement = place(swf, 11);
+        swf.addTag(new ShowFrameTag(swf));
+
+        List<SWF.MergedDuplicateTagGroup> groups = swf.mergeDuplicateTags();
+        Assert.assertEquals(groups.size(), 1);
+        Assert.assertEquals(groups.get(0).getTagType(), "DefineSprite");
+        Assert.assertEquals(groups.get(0).getMasterId(), 10);
+        Assert.assertEquals(groups.get(0).getDuplicateIds(), Arrays.asList(11));
+        Assert.assertNull(swf.getCharacter(11));
+        Assert.assertEquals(placement.getCharacterId(), 10);
     }
 }

@@ -3,7 +3,7 @@
 ## Features
 
 - **Sort tags** — orders tags by placement, moves unused tags to the end, and renumbers character IDs.
-- **Merge duplicate tags** — merges identical character definitions while keeping exported characters separate.
+- **Merge duplicate tags** — merges identical character definitions, including sprites whose long header attribute differs, while keeping exported characters from being removed.
 - **Cleanup tag list** — removes `SoundStreamHead2` tags and duplicate `ExportAssets` tags, including inside sprites.
 - **Set hasEndTag for sprites** — sets the flag on all sprites, with a default for new sprites.
 - **Clone with next highest depth** — clones `PlaceObject` tags and assigns the next free depth.
