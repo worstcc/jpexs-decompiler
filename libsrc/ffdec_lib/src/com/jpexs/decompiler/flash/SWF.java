@@ -5716,9 +5716,11 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
 
     /**
      * Renumbers the depths of the PlaceObject and RemoveObject tags in a
-     * sprite. Depths are assigned in tag order across all frames. Each new
-     * depth that follows a DoABC or DoABC2 tag is moved by the layer depth
-     * increase.
+     * sprite. Each PlaceObject tag receives its own depth, even when another
+     * tag already used the same depth. RemoveObject tags receive the depth of
+     * the most recent placement at their depth. Depths are assigned in tag
+     * order across all frames. Each new depth that follows a DoABC or DoABC2
+     * tag is moved by the layer depth increase.
      *
      * @param sprite Sprite
      * @param startingDepth Depth of the first placed object
@@ -5737,7 +5739,8 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
             throw new IllegalArgumentException("Layer depth increase must not be negative");
         }
         synchronized (this) {
-            Map<Integer, Integer> newDepths = new LinkedHashMap<>();
+            Map<Tag, Integer> newDepths = new IdentityHashMap<>();
+            Map<Integer, Integer> currentDepths = new HashMap<>();
             int nextDepth = startingDepth;
             for (Tag tag : sprite.getTags()) {
                 if (tag instanceof DoABCTag || tag instanceof DoABC2Tag) {
@@ -5748,13 +5751,19 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
                     continue;
                 }
                 int depth = ((DepthTag) tag).getDepth();
-                if (!newDepths.containsKey(depth)) {
+                Integer newDepth = null;
+                if (tag instanceof RemoveTag) {
+                    newDepth = currentDepths.get(depth);
+                }
+                if (newDepth == null) {
                     if (nextDepth > 65535) {
                         throw new IllegalArgumentException("Depth exceeds 65535");
                     }
-                    newDepths.put(depth, nextDepth);
+                    newDepth = nextDepth;
                     nextDepth += objectDepthIncrease;
+                    currentDepths.put(depth, newDepth);
                 }
+                newDepths.put(tag, newDepth);
             }
 
             int changed = 0;
@@ -5764,7 +5773,7 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
                 }
                 DepthTag depthTag = (DepthTag) tag;
                 int depth = depthTag.getDepth();
-                Integer newDepth = newDepths.get(depth);
+                Integer newDepth = newDepths.get(tag);
                 if (newDepth != null && newDepth != depth) {
                     depthTag.setDepth(newDepth);
                     tag.setModified(true);

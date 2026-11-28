@@ -65,7 +65,7 @@ Cloned frames are appended after the last selected frame in the same way.
 
 Right-clicking a `DefineSprite` tag now offers **Re-order depths**. The dialog has **Starting depth** (default `1`), **Object depth increase** (default `3`) and **Layer depth increase** (default `500`), with **OK** and **Cancel** buttons.
 
-The sprite's `PlaceObject` and `RemoveObject` tags are renumbered in tag order across all frames. The first depth found receives the starting depth, and each new depth receives the previous depth plus the object depth increase. A depth that appears again keeps its assigned value, including in later frames. Matching `RemoveObject` tags receive the same depth as the placement they remove.
+The sprite's `PlaceObject` and `RemoveObject` tags are renumbered in tag order across all frames. Every `PlaceObject` tag receives its own new depth, even when an earlier tag already used the same depth. The first tag receives the starting depth, and each following `PlaceObject` receives the previous new depth plus the object depth increase. A `RemoveObject` tag receives the new depth of the most recent placement at its original depth.
 
 When the scan reaches a `DoABC` or `DoABC2` tag, the current depth is increased by the layer depth increase. This separates depths of AS3 layer scripts. Running the command again with the same values does not change the SWF.
 
