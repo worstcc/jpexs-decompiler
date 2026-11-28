@@ -138,15 +138,12 @@ def collect_changes(previous_tag):
     return changes
 
 
-def release_notes(base, nightly_number, worstcc_number, tag, asset, previous_tag):
+def release_notes(base, nightly_number, tag, asset, previous_tag):
     changes = collect_changes(previous_tag)
     lines = [
-        f"worstcc {worstcc_number}",
-        "",
         f"Based on version {base} nightly {nightly_number}",
         "",
-        "<details>",
-        "<summary>Downloads</summary>",
+        "## Downloads:",
         "",
         "| Name | File | OS |",
         "|---|---|---|",
@@ -158,8 +155,6 @@ def release_notes(base, nightly_number, worstcc_number, tag, asset, previous_tag
             "![Works on Linux][linux_icon]"
             "![Works with macOS][macosx_icon] |"
         ),
-        "",
-        "</details>",
         "",
         "## What's new:",
     ]
@@ -226,17 +221,14 @@ def main():
         "WORSTCC_NUMBER": str(worstcc_number),
         "PREVIOUS_TAG": previous_tag,
         "RELEASE_TAG": tag,
-        "RELEASE_TITLE": (
-            f"JPEXS Free Flash Decompiler {base} nightly build "
-            f"{nightly_number} (worstcc {worstcc_number})"
-        ),
+        "RELEASE_TITLE": f"worstcc {worstcc_number}",
         "RELEASE_ASSET": asset,
     }
 
     if notes_path is not None:
         notes_path.write_text(
             release_notes(
-                base, nightly_number, worstcc_number, tag, asset, previous_tag
+                base, nightly_number, tag, asset, previous_tag
             ),
             encoding="utf-8",
         )
