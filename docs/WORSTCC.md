@@ -56,6 +56,7 @@ Advanced settings contain a **worstcc** tab with **Set hasEndTag to true for spr
 
 Right-click context menu on `PlaceObject` tags now offers **Clone with next highest depth**.
 It performs the same action as **Clone**, then assigns the cloned `PlaceObject` tag the next highest depth of its parent sprite (`parentTimeline.getMaxDepth() + 1`).
+Press `Ctrl+D` with `PlaceObject` tags selected to run the same action. The hotkey works from any pane of the main window, including the tag list, and is ignored while typing in a text field.
 When several `PlaceObject` tags are cloned at once, each clone receives the next free depth in sequence.
 Depth is capped at 65535, the maximum unsigned 16-bit depth value.
 

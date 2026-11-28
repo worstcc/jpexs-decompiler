@@ -999,7 +999,7 @@ public class TagTreeContextMenu extends JPopupMenu {
         cloneMenuItem.setIcon(View.getIcon("copy16"));
         add(cloneMenuItem);
 
-        cloneWithNextHighestDepthMenuItem = new JMenuItem(mainPanel.translate("contextmenu.cloneWithNextHighestDepth"));
+        cloneWithNextHighestDepthMenuItem = new JMenuItem(mainPanel.translate("contextmenu.cloneWithNextHighestDepth") + " (CTRL+D)");
         cloneWithNextHighestDepthMenuItem.addActionListener(this::cloneWithNextHighestDepthActionPerformed);
         cloneWithNextHighestDepthMenuItem.setIcon(View.getIcon("copy16"));
         add(cloneWithNextHighestDepthMenuItem);
@@ -5391,6 +5391,18 @@ public class TagTreeContextMenu extends JPopupMenu {
 
     private void cloneWithNextHighestDepthActionPerformed(ActionEvent e) {
         cloneSelected(true, "history.cloneWithNextHighestDepth.item");
+    }
+
+    public boolean cloneWithNextHighestDepth(List<TreeItem> items) {
+        if (items.isEmpty()) {
+            return false;
+        }
+        update(items, false);
+        if (!cloneWithNextHighestDepthMenuItem.isVisible()) {
+            return false;
+        }
+        cloneWithNextHighestDepthActionPerformed(null);
+        return true;
     }
 
     private void cloneSelected(boolean nextHighestDepth, String historyKey) {

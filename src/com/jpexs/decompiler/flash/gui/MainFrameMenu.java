@@ -2523,6 +2523,12 @@ public abstract class MainFrameMenu implements MenuBuilder {
                         return previousTag(null);
                     case KeyEvent.VK_DOWN:
                         return nextTag(null);
+                    case KeyEvent.VK_D:
+                        if (!e.isAltDown() && !isTextInput(e.getComponent())
+                                && mainFrame.getPanel().cloneWithNextHighestDepth()) {
+                            return true;
+                        }
+                        break;
                 }
             }
         }

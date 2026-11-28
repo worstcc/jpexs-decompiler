@@ -225,6 +225,7 @@ import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.KeyboardFocusManager;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
 import java.awt.datatransfer.UnsupportedFlavorException;
@@ -293,6 +294,7 @@ import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTree;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
@@ -771,6 +773,25 @@ public final class MainPanel extends JPanel implements TreeSelectionListener, Se
                 contextPopupMenu.pasteBeforeActionPerformed(null);
             }
         }
+    }
+
+    public boolean cloneWithNextHighestDepth() {
+        if (checkEdited()) {
+            return false;
+        }
+        AbstractTagTree tree = getCurrentTree();
+        Component focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+        if (focusOwner != null) {
+            if (SwingUtilities.isDescendingFrom(focusOwner, tagListTree)) {
+                tree = tagListTree;
+            } else if (SwingUtilities.isDescendingFrom(focusOwner, tagTree)) {
+                tree = tagTree;
+            }
+        }
+        if (tree != tagTree && tree != tagListTree) {
+            return false;
+        }
+        return contextPopupMenu.cloneWithNextHighestDepth(tree.getSelected());
     }
 
     public void gcClipboard() {
