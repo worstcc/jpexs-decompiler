@@ -226,12 +226,14 @@
         <property name="version.release" value="0" />
         <property name="version.debug" value="true" />
         <property name="version.build" value="0" />                    
+        <property name="version.worstcc" value="0" />
         <property name="private" value="true" />  
     </target>
             
     <target name="-load-version" depends="-check-versionfile-exists,-load-version-file,-load-version-private"> 
         <property name="version" value="${version.major}.${version.minor}.${version.release}" />
         <property name="version.number" value="${version.major}.${version.minor}.${version.release}.${version.build}" />  
+        <property name="version.worstcc" value="0" />
         <script language="beanshell" classpathref="ant.lib.classpath">
             
             if("0".equals(project.getProperty("version.major"))) {
@@ -258,6 +260,7 @@
             <entry key="version.release" value="${version.release}"/>
             <entry key="version.build" value="${version.build}"/>
             <entry key="version.debug" value="${version.debug}"/>
+            <entry key="worstcc" value="${version.worstcc}"/>
                         
         </propertyfile>        
 

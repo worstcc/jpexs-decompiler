@@ -61,6 +61,7 @@
         <property name="version.minor" value="0" />
         <property name="version.release" value="0" />
         <property name="version.build" value="0" />
+        <property name="version.worstcc" value="0" />
         <!-- <property name="version.revision" value="" /> -->
         <property name="version.debug" value="true" />
         
@@ -77,6 +78,7 @@
                 project.setProperty("nightly","true");
             }
         </script>
+        <property name="version.worstcc" value="0" />
         <echo level="info" message="Loaded Version:${version.major}.${version.minor}.${version.release}.${version.build}"/>
     </target>
     
@@ -594,6 +596,7 @@
             <entry key="version.release" value="${version.release}"/>
             <entry key="version.build" value="${version.build}"/>
             <entry key="version.debug" value="${version.debug}"/>
+            <entry key="worstcc" value="${version.worstcc}"/>
         </propertyfile>
         
         <pathconvert pathsep=" " property="manifestClassPath">
@@ -812,6 +815,7 @@
             <entry key="release" value="${version.release}"/>
             <entry key="build" value="${version.build}"/>
             <entry key="debug" value="${version.debug}"/>
+            <entry key="worstcc" value="${version.worstcc}"/>
         </propertyfile>        
     </target>     
     

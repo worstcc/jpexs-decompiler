@@ -156,12 +156,21 @@ public class ApplicationInfo {
             if (nightly) {
                 version = version + " nightly build " + version_build;
             }
+            version = appendWorstcc(version, prop);
 
             libraryVersion = version;
         } catch (IOException | NullPointerException | NumberFormatException ex) {
             // ignore
             libraryVersion = "unknown";
         }
+    }
+
+    private static String appendWorstcc(String version, Properties prop) {
+        String worstcc = prop.getProperty("worstcc");
+        if (worstcc != null && !worstcc.isEmpty() && !"0".equals(worstcc)) {
+            return version + " (worstcc " + worstcc + ")";
+        }
+        return version;
     }
 
     /**
@@ -181,6 +190,7 @@ public class ApplicationInfo {
             if (nightly) {
                 version = version + " nightly build " + version_build;
             }
+            version = appendWorstcc(version, prop);
         } catch (IOException | NullPointerException | NumberFormatException ex) {
             // ignore
             version = "unknown";

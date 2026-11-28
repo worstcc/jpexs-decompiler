@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compute the worstcc build version and write version.properties."""
+"""Compute the worstcc build version, write version.properties and release notes."""
 
 import datetime
 import re
@@ -9,8 +9,24 @@ import sys
 from pathlib import Path
 
 UPSTREAM_REPO = "https://github.com/jindrapetrik/jpexs-decompiler.git"
+RELEASE_REPO = "worstcc/jpexs-decompiler"
 ROOT = Path(__file__).resolve().parent.parent
 VERSION_FILE = ROOT / "version.properties"
+
+ICONS_URL = "https://github.com/jindrapetrik/jpexs-decompiler/wiki/images"
+
+NOISE_COMMITS = re.compile(
+    r"^(build test|move to github|merge|initial plan)\b", re.IGNORECASE
+)
+CONVENTIONAL_COMMIT = re.compile(
+    r"^(feat|fix|perf)(\([^)]*\))?!?:\s*(.+)$", re.IGNORECASE
+)
+PLAIN_FEATURE = re.compile(
+    r"^(add|support|integrate|implement|introduce|allow|create|improve|"
+    r"transform|clone|re-order|cleanup|set|show|sort|merge)\b",
+    re.IGNORECASE,
+)
+PLAIN_FIX = re.compile(r"^fix\b", re.IGNORECASE)
 
 
 def git(*args, check=True):
@@ -82,7 +98,106 @@ def worstcc_numbers():
     return previous + 1, f"worstcc{previous}"
 
 
+def change_category(subject):
+    match = CONVENTIONAL_COMMIT.match(subject)
+    if match:
+        commit_type = match.group(1).lower()
+        description = match.group(3).strip()
+        if commit_type == "feat":
+            return "Features", description
+        if commit_type == "fix":
+            return "Bug Fixes", description
+        return "Performance Improvements", description
+
+    if PLAIN_FIX.match(subject):
+        return "Bug Fixes", subject
+    if PLAIN_FEATURE.match(subject):
+        return "Features", subject
+    return "Changes", subject
+
+
+def collect_changes(previous_tag):
+    args = ["log", "--no-merges", "--author=worstcc", "--pretty=format:%s"]
+    if previous_tag:
+        args.append(f"{previous_tag}..HEAD")
+
+    changes = {}
+    subjects = []
+    for subject in git_output(*args).splitlines():
+        subject = subject.strip()
+        if subject:
+            subjects.append(subject)
+
+    filtered = [s for s in subjects if not NOISE_COMMITS.match(s)]
+    if not filtered:
+        filtered = subjects
+
+    for subject in filtered:
+        category, description = change_category(subject)
+        changes.setdefault(category, []).append(description)
+    return changes
+
+
+def release_notes(base, nightly_number, worstcc_number, tag, asset, previous_tag):
+    changes = collect_changes(previous_tag)
+    lines = [
+        f"worstcc {worstcc_number}",
+        "",
+        f"Based on version {base} nightly {nightly_number}",
+        "",
+        "<details>",
+        "<summary>Downloads</summary>",
+        "",
+        "| Name | File | OS |",
+        "|---|---|---|",
+        (
+            "| **ZIP (Windows, Linux, Mac OS)** | "
+            "![ZIP (Windows, Linux, Mac OS)][zip_icon] "
+            f"[{asset}] | "
+            "![Works on Windows][windows_icon]"
+            "![Works on Linux][linux_icon]"
+            "![Works with macOS][macosx_icon] |"
+        ),
+        "",
+        "</details>",
+        "",
+        "## What's new:",
+    ]
+
+    if changes:
+        for section in ("Features", "Bug Fixes", "Performance Improvements", "Changes"):
+            if section not in changes:
+                continue
+            lines.extend(["", f"### {section}"])
+            lines.extend(f"- {item}" for item in changes[section])
+    else:
+        lines.extend(["", "No notable changes yet"])
+
+    lines.extend(
+        [
+            "",
+            f"[zip_icon]: {ICONS_URL}/downloads/16/zip.png",
+            f"[windows_icon]: {ICONS_URL}/os/24/windows.png",
+            f"[linux_icon]: {ICONS_URL}/os/24/linux.png",
+            f"[macosx_icon]: {ICONS_URL}/os/24/macosx.png",
+            f"[{asset}]: https://github.com/{RELEASE_REPO}/releases/download/{tag}/{asset}",
+        ]
+    )
+    return "\n".join(lines) + "\n"
+
+
+def parse_args():
+    args = sys.argv[1:]
+    if not args:
+        return None
+    if len(args) == 2 and args[0] == "--notes":
+        return Path(args[1])
+    print("usage: worstcc_version.py [--notes PATH]", file=sys.stderr)
+    sys.exit(1)
+
+
 def main():
+    notes_path = parse_args()
     nightly_tag = latest_upstream_nightly()
     nightly_number = int(nightly_tag.replace("nightly", ""))
     base = base_version(nightly_tag)
@@ -97,25 +212,35 @@ def main():
         f"minor={minor}\n"
         f"release={release}\n"
         f"build={nightly_number}\n"
+        f"worstcc={worstcc_number}\n"
         "debug=true\n",
         encoding="utf-8",
     )
 
+    tag = f"worstcc{worstcc_number}"
+    asset = f"ffdec_{base}_nightly{nightly_number}_worstcc{worstcc_number}.zip"
     values = {
         "BASE_VERSION": base,
         "UPSTREAM_NIGHTLY": nightly_tag,
         "UPSTREAM_NIGHTLY_NUMBER": str(nightly_number),
         "WORSTCC_NUMBER": str(worstcc_number),
         "PREVIOUS_TAG": previous_tag,
-        "RELEASE_TAG": f"worstcc{worstcc_number}",
+        "RELEASE_TAG": tag,
         "RELEASE_TITLE": (
             f"JPEXS Free Flash Decompiler {base} nightly build "
             f"{nightly_number} (worstcc {worstcc_number})"
         ),
-        "RELEASE_ASSET": (
-            f"ffdec_{base}_nightly{nightly_number}_worstcc{worstcc_number}.zip"
-        ),
+        "RELEASE_ASSET": asset,
     }
+
+    if notes_path is not None:
+        notes_path.write_text(
+            release_notes(
+                base, nightly_number, worstcc_number, tag, asset, previous_tag
+            ),
+            encoding="utf-8",
+        )
+
     for key, value in values.items():
         print(f"{key}={shlex.quote(value)}")
 

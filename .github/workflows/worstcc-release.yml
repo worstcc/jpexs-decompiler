@@ -35,7 +35,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          source <(python3 cicd_scripts/worstcc_version.py)
+          source <(python3 cicd_scripts/worstcc_version.py --notes release_notes.md)
           {
             echo "base=${BASE_VERSION}"
             echo "upstream_nightly=${UPSTREAM_NIGHTLY}"
@@ -64,34 +64,6 @@ jobs:
           cd release
           zip -qr "../${ASSET}" .
 
-      - name: Write release notes
-        env:
-          BASE_VERSION: ${{ steps.version.outputs.base }}
-          UPSTREAM_NIGHTLY: ${{ steps.version.outputs.upstream_nightly }}
-          UPSTREAM_NIGHTLY_NUMBER: ${{ steps.version.outputs.upstream_nightly_number }}
-          WORSTCC_NUMBER: ${{ steps.version.outputs.worstcc_number }}
-          PREVIOUS_TAG: ${{ steps.version.outputs.previous_tag }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          set -euo pipefail
-
-          {
-            echo "Nightly build from the \`worstcc\` branch."
-            echo
-            echo "- Upstream baseline: \`${UPSTREAM_NIGHTLY}\` (version ${BASE_VERSION})"
-            echo "- Fork build: worstcc ${WORSTCC_NUMBER}"
-            echo "- Commit: \`${SHA}\`"
-            echo "- Artifacts are unsigned."
-            if [ -n "$PREVIOUS_TAG" ]; then
-              echo
-              echo "### Changes since ${PREVIOUS_TAG}"
-              echo
-              echo '```'
-              git log --oneline --no-merges "${PREVIOUS_TAG}..HEAD"
-              echo '```'
-            fi
-          } > release_notes.md
-
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -104,5 +76,4 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "${{ github.event.workflow_run.head_sha }}" \
             --title "$RELEASE_TITLE" \
-            --notes-file release_notes.md \
-            --prerelease
+            --notes-file release_notes.md
