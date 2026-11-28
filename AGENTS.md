@@ -13,4 +13,4 @@
 
 ## worstcc branch
 - The user handles commits.
-- Whenever a feature is finalized, update `docs/WORSTCC.md` which documents the changes that the branch makes.
+- Whenever a feature is finalized, update `docs/WORSTCC.md` which documents the changes that the branch makes, then add a one-liner version to the main `README.md` file.

@@ -25,6 +25,7 @@
 - **Editor Mode attributes** — Save and Cancel enable as soon as an editor opens.
 - **Preview panning** — zoomed-out scenes no longer recenter during drag.
 - **Undo hotkey** — `Ctrl+Z` restored for the main window and ignored while typing.
+- **Simple editor tag list refresh** — deleted objects leave the tag list immediately, without saving first.
 
 ---
 

@@ -196,3 +196,7 @@ In transform mode, dragging the preview moves the preview together with the tran
 
 `Ctrl+Z` triggers undo when the main window is active and focus is not in a text input. Text inputs keep their own undo.
 In interfaces that do not use the system application menu, the **File / History / Undo** menu item shows the `Ctrl+Z` shortcut.
+
+## Tag list refresh after Simple editor edits
+
+Editing frames in the Simple editor now refreshes the tag tree and the tag list after the change. Deleted objects and their placement tags disappear from the tag list immediately instead of staying visible until the SWF is saved. Undo and redo refresh the lists in the same way.

@@ -997,9 +997,8 @@ public class TimelineBodyPanel extends JPanel implements MouseListener, KeyListe
         }
         TimelineFrameEdits edit = new TimelineFrameEdits(timeline, getBlankFrames());
         edit.removeTween(cell.y, range);
-        SWF swf = timeline.timelined.getSwf();
         applyTimelineEdit(edit::apply, !edit.isEmpty(), edit.getBlankFrames(),
-                EasyStrings.translate("action.removeTween"), cursor, () -> swfPanel.getMainPanel().refreshTree(swf));
+                EasyStrings.translate("action.removeTween"), cursor, () -> {});
     }
 
     private TweenCreation findTween(Point cell) {
@@ -1019,10 +1018,8 @@ public class TimelineBodyPanel extends JPanel implements MouseListener, KeyListe
         }
         CreateTweenDialog dialog = tween.createDialog(SwingUtilities.getWindowAncestor(this));
         if (dialog.showDialog() == CreateTweenDialog.OK_OPTION) {
-            SWF swf = timeline.timelined.getSwf();
             applyTimelineEdit(tween.createEdit(dialog), true, getBlankFrames(),
-                    AppStrings.translate(MainFrame.class, "contextmenu.createTween"), cursor,
-                    () -> swfPanel.getMainPanel().refreshTree(swf));
+                    AppStrings.translate(MainFrame.class, "contextmenu.createTween"), cursor, () -> {});
         }
     }
 
@@ -1445,6 +1442,9 @@ public class TimelineBodyPanel extends JPanel implements MouseListener, KeyListe
                 swfPanel.setTimelineDepthCount(timelined, depthCount);
                 swfPanel.setTimelineBlankFrames(timelined, frames);
                 refreshAfterEdit(timelined, selection);
+                if (changesTags) {
+                    swfPanel.getMainPanel().refreshTree(timelined.getSwf());
+                }
                 afterEdit.run();
             }
 
