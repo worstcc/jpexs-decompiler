@@ -14,6 +14,7 @@
 - **Save file to game** — runs `syncScripts.rb` and `compile.rb` and imports the SWF into the game.
 - **Create BSP** — creates BSP files through castle-tools with save, vanilla, unbalanced, and `--brec` options.
 - **Preview background color** — stores and restores the chosen preview color.
+- **Center selection on cursor** — `Ctrl+E` centers the free-transform selection on the mouse pointer inside the preview.
 - **PauseSound tag** — decodes tag type 142 for the `castle_crashers` profile.
 - **Transform invisible objects** — transforms empty sprites through a 1×1 preview frame.
 

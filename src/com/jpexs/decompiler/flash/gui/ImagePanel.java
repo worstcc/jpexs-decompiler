@@ -3110,6 +3110,12 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
                 @Override
                 public void keyPressed(KeyEvent e) {
+                    if (e.getKeyCode() == KeyEvent.VK_E && e.isControlDown()
+                            && !e.isShiftDown() && !e.isAltDown()
+                            && centerSelectionOnCursor()) {
+                        e.consume();
+                        return;
+                    }
                     if (e.getKeyCode() == KeyEvent.VK_ESCAPE && bspPointPickListener != null) {
                         cancelBspPointPicking();
                         e.consume();
@@ -8915,6 +8921,43 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         this.registrationPointPosition = position;
         redraw();
         fireBoundsChange(getTransformBounds(), registrationPoint, position);
+    }
+
+    /**
+     * Centers the free-transform selection on the current mouse pointer.
+     *
+     * @return true when the selection was moved
+     */
+    private boolean centerSelectionOnCursor() {
+        if (!doFreeTransform || selectedDepths.isEmpty() || transform == null || timelined == null) {
+            return false;
+        }
+        Point mousePoint = iconPanel.getMousePosition();
+        if (mousePoint == null) {
+            return false;
+        }
+        Rectangle2D transformBounds = getTransformBounds();
+        if (transformBounds == null) {
+            return false;
+        }
+        Point2D cursorPoint = toTransformPoint(mousePoint);
+        double deltaX = cursorPoint.getX() - transformBounds.getCenterX();
+        double deltaY = cursorPoint.getY() - transformBounds.getCenterY();
+
+        transform = Matrix.getTranslateInstance(deltaX, deltaY).concatenate(transform);
+        transformUpdated = null;
+        Point2D registration = registrationPoint;
+        if (registration == null) {
+            registration = new Point2D.Double(transformBounds.getCenterX(), transformBounds.getCenterY());
+        }
+        registrationPoint = new Point2D.Double(registration.getX() + deltaX, registration.getY() + deltaY);
+
+        Rectangle2D newBounds = getTransformBounds();
+        bounds = newBounds;
+        fireBoundsChange(newBounds, registrationPoint, registrationPointPosition);
+        fireTransformChanged();
+        redraw();
+        return true;
     }
 
     public void applyTransformMatrix(Matrix matrix) {

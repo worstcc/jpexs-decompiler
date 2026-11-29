@@ -201,6 +201,12 @@ Dragging the SWF preview now pans axes that fit the viewport. A zoomed-out scene
 
 In transform mode, dragging the preview moves the preview together with the transformation point. The transformation point no longer moves on its own.
 
+## Center selection on cursor
+
+Press `Ctrl+E` in transform mode to move the selected objects so the center of their transform frame sits on the mouse pointer.
+The hotkey only works while the SWF preview has focus and the pointer is inside it.
+The move updates the in-progress transform, so **Save** and **Cancel** keep their normal behavior.
+
 ## Undo hotkey
 
 `Ctrl+Z` triggers undo when the main window is active and focus is not in a text input. Text inputs keep their own undo.
