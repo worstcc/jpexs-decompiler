@@ -164,10 +164,13 @@ import com.jpexs.decompiler.flash.types.ColorTransform;
 import com.jpexs.decompiler.flash.types.MATRIX;
 import com.jpexs.decompiler.flash.types.RECT;
 import com.jpexs.decompiler.flash.types.SHAPE;
+import com.jpexs.decompiler.flash.types.SHAPEWITHSTYLE;
 import com.jpexs.decompiler.flash.types.SOUNDINFO;
 import com.jpexs.decompiler.flash.types.annotations.Internal;
 import com.jpexs.decompiler.flash.types.annotations.SWFField;
 import com.jpexs.decompiler.flash.types.annotations.SWFType;
+import com.jpexs.decompiler.flash.types.shaperecords.SHAPERECORD;
+import com.jpexs.decompiler.flash.types.shaperecords.StyleChangeRecord;
 import com.jpexs.decompiler.flash.types.sound.SoundInfoSoundCacheEntry;
 import com.jpexs.decompiler.flash.xfl.FLAVersion;
 import com.jpexs.decompiler.flash.xfl.XFLConverter;
@@ -196,7 +199,11 @@ import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Shape;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Area;
+import java.awt.geom.PathIterator;
+import java.awt.geom.Rectangle2D;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -6308,6 +6315,43 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
                 duplicates.add(new AbstractMap.SimpleImmutableEntry<>(characterTag, master));
             }
         }
+        Set<CharacterTag> duplicateTags = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Map.Entry<CharacterTag, CharacterTag> duplicate : duplicates) {
+            duplicateTags.add(duplicate.getKey());
+        }
+        Map<String, List<CharacterTag>> simpleSpriteMasters = new LinkedHashMap<>();
+        for (Tag tag : tags) {
+            if (!(tag instanceof DefineSpriteTag)) {
+                continue;
+            }
+            DefineSpriteTag sprite = (DefineSpriteTag) tag;
+            if (sprite.getCharacterId() < 0) {
+                continue;
+            }
+            String visualKey = getSimpleSpriteVisualKey(sprite);
+            if (visualKey == null) {
+                continue;
+            }
+            List<CharacterTag> candidates = simpleSpriteMasters.computeIfAbsent(visualKey, key -> new ArrayList<>());
+            CharacterTag master = null;
+            for (CharacterTag candidate : candidates) {
+                if (duplicateTags.contains(candidate)) {
+                    continue;
+                }
+                if (areSimpleSpritesVisuallyEquivalent((DefineSpriteTag) candidate, sprite)) {
+                    master = candidate;
+                    break;
+                }
+            }
+            if (master != null) {
+                if (!duplicateTags.contains(sprite) && !linkedCharacterIds.contains(sprite.getCharacterId())) {
+                    duplicates.add(new AbstractMap.SimpleImmutableEntry<>(sprite, master));
+                    duplicateTags.add(sprite);
+                }
+            } else if (!duplicateTags.contains(sprite)) {
+                candidates.add(sprite);
+            }
+        }
         return duplicates;
     }
 
@@ -6321,6 +6365,12 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
      * @return Signature or null when the tag cannot be serialized
      */
     private String getCharacterTagSignature(CharacterTag characterTag) {
+        if (characterTag instanceof ShapeTag) {
+            String shapeSignature = getShapeTagSignature((ShapeTag) characterTag);
+            if (shapeSignature != null) {
+                return shapeSignature;
+            }
+        }
         int characterId = characterTag.getCharacterId();
         byte[] data;
         try {
@@ -6336,23 +6386,327 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
         }
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            digest.update((byte) (characterTag.getId() & 0xff));
-            digest.update((byte) ((characterTag.getId() >> 8) & 0xff));
-            digest.update((byte) ((characterTag.getId() >> 16) & 0xff));
-            digest.update((byte) ((characterTag.getId() >> 24) & 0xff));
-            if (!(characterTag instanceof DefineSpriteTag)) {
-                digest.update((byte) (characterTag.forceWriteAsLong ? 1 : 0));
-            }
+            updateDigestWithTagHeader(digest, characterTag);
             digest.update(data);
-            byte[] hash = digest.digest();
-            StringBuilder signature = new StringBuilder(hash.length * 2);
-            for (byte b : hash) {
-                signature.append(Character.forDigit((b >> 4) & 0xf, 16));
-                signature.append(Character.forDigit(b & 0xf, 16));
-            }
-            return signature.toString();
+            return digestToSignature(digest);
         } catch (NoSuchAlgorithmException ex) {
             throw new Error(ex);
+        }
+    }
+
+    /**
+     * Computes a signature for a shape tag. The signature uses the shape
+     * geometry instead of the serialized records, so shapes with the same
+     * outline and styles merge even when their records start at a different
+     * vertex.
+     *
+     * @param shapeTag Shape tag
+     * @return Signature or null when the tag cannot be serialized
+     */
+    private String getShapeTagSignature(ShapeTag shapeTag) {
+        try {
+            byte[] styleData = getShapeStyleData(shapeTag);
+            if (styleData == null) {
+                return null;
+            }
+            SHAPEWITHSTYLE shapes = shapeTag.getShapes();
+            if (shapes == null || shapeTag.shapeBounds == null) {
+                return null;
+            }
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            updateDigestWithTagHeader(digest, shapeTag);
+            updateDigestWithInt(digest, shapeTag.getShapeNum());
+            RECT bounds = shapeTag.shapeBounds;
+            updateDigestWithInt(digest, bounds.Xmin);
+            updateDigestWithInt(digest, bounds.Xmax);
+            updateDigestWithInt(digest, bounds.Ymin);
+            updateDigestWithInt(digest, bounds.Ymax);
+            digest.update(styleData);
+            for (boolean stroked : new boolean[]{false, true}) {
+                Shape outline = shapes.getOutline(false, shapeTag.getShapeNum(), shapeTag.getSwf(), stroked);
+                updateDigestWithArea(digest, outline);
+            }
+            return digestToSignature(digest);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new Error(ex);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * Serializes the fill and line styles of a shape tag. Style indices and
+     * inline style changes are included, geometry is not.
+     *
+     * @param shapeTag Shape tag
+     * @return Style data or null when the tag cannot be serialized
+     */
+    private byte[] getShapeStyleData(ShapeTag shapeTag) {
+        SHAPEWITHSTYLE shapes = shapeTag.getShapes();
+        if (shapes == null) {
+            return null;
+        }
+        try {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            try (SWFOutputStream sos = new SWFOutputStream(baos, version, getCharset())) {
+                int shapeNum = shapeTag.getShapeNum();
+                sos.writeFILLSTYLEARRAY(shapes.fillStyles, shapeNum);
+                sos.writeLINESTYLEARRAY(shapes.lineStyles, shapeNum);
+                for (SHAPERECORD record : shapes.shapeRecords) {
+                    if (!(record instanceof StyleChangeRecord)) {
+                        continue;
+                    }
+                    StyleChangeRecord styleRecord = (StyleChangeRecord) record;
+                    sos.writeUB(1, styleRecord.stateNewStyles ? 1 : 0);
+                    sos.writeUB(1, styleRecord.stateLineStyle ? 1 : 0);
+                    sos.writeUB(1, styleRecord.stateFillStyle1 ? 1 : 0);
+                    sos.writeUB(1, styleRecord.stateFillStyle0 ? 1 : 0);
+                    sos.writeUB(1, styleRecord.stateMoveTo ? 1 : 0);
+                    sos.writeSI32(styleRecord.fillStyle0);
+                    sos.writeSI32(styleRecord.fillStyle1);
+                    sos.writeSI32(styleRecord.lineStyle);
+                    if (styleRecord.stateNewStyles) {
+                        sos.writeFILLSTYLEARRAY(styleRecord.fillStyles, shapeNum);
+                        sos.writeLINESTYLEARRAY(styleRecord.lineStyles, shapeNum);
+                    }
+                }
+            }
+            return baos.toByteArray();
+        } catch (IOException | RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * Updates a digest with the tag type and header attributes.
+     *
+     * @param digest Digest
+     * @param characterTag Character tag
+     */
+    private static void updateDigestWithTagHeader(MessageDigest digest, CharacterTag characterTag) {
+        digest.update((byte) (characterTag.getId() & 0xff));
+        digest.update((byte) ((characterTag.getId() >> 8) & 0xff));
+        digest.update((byte) ((characterTag.getId() >> 16) & 0xff));
+        digest.update((byte) ((characterTag.getId() >> 24) & 0xff));
+        if (!(characterTag instanceof DefineSpriteTag)) {
+            digest.update((byte) (characterTag.forceWriteAsLong ? 1 : 0));
+        }
+    }
+
+    /**
+     * Updates a digest with an integer value.
+     *
+     * @param digest Digest
+     * @param value Integer value
+     */
+    private static void updateDigestWithInt(MessageDigest digest, int value) {
+        digest.update((byte) (value & 0xff));
+        digest.update((byte) ((value >> 8) & 0xff));
+        digest.update((byte) ((value >> 16) & 0xff));
+        digest.update((byte) ((value >> 24) & 0xff));
+    }
+
+    /**
+     * Updates a digest with normalized area geometry.
+     *
+     * @param digest Digest
+     * @param outline Outline
+     */
+    private static void updateDigestWithArea(MessageDigest digest, Shape outline) {
+        Area area = outline == null ? new Area() : new Area(outline);
+        double[] coords = new double[6];
+        for (PathIterator iterator = area.getPathIterator(null); !iterator.isDone(); iterator.next()) {
+            int type = iterator.currentSegment(coords);
+            digest.update((byte) type);
+            int count = type == PathIterator.SEG_LINETO ? 2
+                    : type == PathIterator.SEG_QUADTO ? 4
+                    : type == PathIterator.SEG_CUBICTO ? 6 : 0;
+            for (int i = 0; i < count; i++) {
+                long bits = Double.doubleToLongBits(coords[i]);
+                updateDigestWithInt(digest, (int) bits);
+                updateDigestWithInt(digest, (int) (bits >> 32));
+            }
+        }
+    }
+
+    /**
+     * Converts a digest to a hexadecimal signature string.
+     *
+     * @param digest Digest
+     * @return Signature
+     */
+    private static String digestToSignature(MessageDigest digest) {
+        byte[] hash = digest.digest();
+        StringBuilder signature = new StringBuilder(hash.length * 2);
+        for (byte b : hash) {
+            signature.append(Character.forDigit((b >> 4) & 0xf, 16));
+            signature.append(Character.forDigit(b & 0xf, 16));
+        }
+        return signature.toString();
+    }
+
+    /**
+     * Gets the single simple placement of a sprite. A simple placement sprite
+     * has one frame, one placement with only a character and a matrix, and no
+     * other tags except the show frame and end tag.
+     *
+     * @param sprite Sprite tag
+     * @return Placement or null when the sprite is not simple
+     */
+    private static PlaceObjectTypeTag getSingleSimplePlacement(DefineSpriteTag sprite) {
+        if (sprite.frameCount != 1) {
+            return null;
+        }
+        PlaceObjectTypeTag placement = null;
+        int showFrameCount = 0;
+        for (Tag tag : sprite.getTags()) {
+            if (tag instanceof PlaceObjectTypeTag) {
+                if (placement != null) {
+                    return null;
+                }
+                placement = (PlaceObjectTypeTag) tag;
+            } else if (tag instanceof ShowFrameTag) {
+                showFrameCount++;
+            } else if (!(tag instanceof EndTag)) {
+                return null;
+            }
+        }
+        if (placement == null || showFrameCount != 1 || placement.getCharacterId() < 0) {
+            return null;
+        }
+        if (placement.getInstanceName() != null || placement.getClassName() != null
+                || placement.getClipDepth() != -1 || placement.getRatio() != -1
+                || placement.getColorTransform() != null
+                || (placement.getFilters() != null && !placement.getFilters().isEmpty())
+                || placement.getClipActions() != null || placement.getBlendMode() != 0
+                || placement.hasImage() || placement.cacheAsBitmap()
+                || placement.getBitmapCache() != null || placement.getAmfData() != null
+                || placement.getBackgroundColor() != null || placement.flagMove()) {
+            return null;
+        }
+        return placement;
+    }
+
+    /**
+     * Gets the shape referenced by a simple placement.
+     *
+     * @param placement Placement
+     * @return Shape tag or null when the placed character is not a shape
+     */
+    private ShapeTag getSimplePlacementShape(PlaceObjectTypeTag placement) {
+        CharacterTag character = getCharacter(placement.getCharacterId());
+        return character instanceof ShapeTag ? (ShapeTag) character : null;
+    }
+
+    /**
+     * Computes a visual key for a simple single-shape sprite. The key ignores
+     * the placement matrix and the shape origin, so sprites that show the same
+     * shape at the same size share a key.
+     *
+     * @param sprite Sprite tag
+     * @return Key or null when the sprite is not simple
+     */
+    private String getSimpleSpriteVisualKey(DefineSpriteTag sprite) {
+        PlaceObjectTypeTag placement = getSingleSimplePlacement(sprite);
+        if (placement == null) {
+            return null;
+        }
+        ShapeTag shape = getSimplePlacementShape(placement);
+        if (shape == null) {
+            return null;
+        }
+        byte[] styleData = getShapeStyleData(shape);
+        Area outline = getTransformedShapeArea(shape, placement, false);
+        if (styleData == null || outline == null) {
+            return null;
+        }
+        Rectangle2D bounds = outline.getBounds2D();
+        if (bounds.getWidth() <= 0 || bounds.getHeight() <= 0) {
+            return null;
+        }
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            digest.update(styleData);
+            updateDigestWithInt(digest, placement.getPlaceObjectNum());
+            updateDigestWithInt(digest, placement.getDepth());
+            updateDigestWithInt(digest, (int) Math.round(bounds.getWidth()));
+            updateDigestWithInt(digest, (int) Math.round(bounds.getHeight()));
+            return digestToSignature(digest);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new Error(ex);
+        }
+    }
+
+    /**
+     * Checks whether two simple single-shape sprites show the same shape at
+     * the same size. Small translation differences are ignored.
+     *
+     * @param first First sprite
+     * @param second Second sprite
+     * @return True when the sprites show the same shape
+     */
+    private boolean areSimpleSpritesVisuallyEquivalent(DefineSpriteTag first, DefineSpriteTag second) {
+        PlaceObjectTypeTag firstPlacement = getSingleSimplePlacement(first);
+        PlaceObjectTypeTag secondPlacement = getSingleSimplePlacement(second);
+        if (firstPlacement == null || secondPlacement == null) {
+            return false;
+        }
+        ShapeTag firstShape = getSimplePlacementShape(firstPlacement);
+        ShapeTag secondShape = getSimplePlacementShape(secondPlacement);
+        if (firstShape == null || secondShape == null) {
+            return false;
+        }
+        byte[] firstStyle = getShapeStyleData(firstShape);
+        byte[] secondStyle = getShapeStyleData(secondShape);
+        if (firstStyle == null || secondStyle == null || !Arrays.equals(firstStyle, secondStyle)) {
+            return false;
+        }
+        for (boolean stroked : new boolean[]{false, true}) {
+            Area firstArea = getTransformedShapeArea(firstShape, firstPlacement, stroked);
+            Area secondArea = getTransformedShapeArea(secondShape, secondPlacement, stroked);
+            if (firstArea == null || secondArea == null) {
+                return false;
+            }
+            Rectangle2D firstBounds = firstArea.getBounds2D();
+            Rectangle2D secondBounds = secondArea.getBounds2D();
+            double translateX = secondBounds.getX() - firstBounds.getX();
+            double translateY = secondBounds.getY() - firstBounds.getY();
+            if (Math.abs(translateX) > 1.0 || Math.abs(translateY) > 1.0
+                    || Math.abs(firstBounds.getWidth() - secondBounds.getWidth()) > 1.0
+                    || Math.abs(firstBounds.getHeight() - secondBounds.getHeight()) > 1.0) {
+                return false;
+            }
+            Area moved = new Area(firstArea);
+            moved.transform(AffineTransform.getTranslateInstance(translateX, translateY));
+            if (!moved.equals(secondArea)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Gets the outline of a shape transformed by a placement matrix.
+     *
+     * @param shape Shape tag
+     * @param placement Placement
+     * @param stroked Include stroke outlines
+     * @return Area or null when the outline cannot be computed
+     */
+    private Area getTransformedShapeArea(ShapeTag shape, PlaceObjectTypeTag placement, boolean stroked) {
+        SHAPEWITHSTYLE shapes = shape.getShapes();
+        if (shapes == null) {
+            return null;
+        }
+        try {
+            Shape outline = shapes.getOutline(false, shape.getShapeNum(), shape.getSwf(), stroked);
+            if (outline == null) {
+                return new Area();
+            }
+            Matrix matrix = new Matrix(placement.getMatrix());
+            return new Area(matrix.toTransform().createTransformedShape(outline));
+        } catch (RuntimeException ex) {
+            return null;
         }
     }
 

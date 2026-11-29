@@ -17,10 +17,20 @@
 package com.jpexs.decompiler.flash;
 
 import com.jpexs.decompiler.flash.tags.DefineBinaryDataTag;
+import com.jpexs.decompiler.flash.tags.DefineShapeTag;
 import com.jpexs.decompiler.flash.tags.DefineSpriteTag;
 import com.jpexs.decompiler.flash.tags.ExportAssetsTag;
 import com.jpexs.decompiler.flash.tags.PlaceObject2Tag;
 import com.jpexs.decompiler.flash.tags.ShowFrameTag;
+import com.jpexs.decompiler.flash.types.FILLSTYLE;
+import com.jpexs.decompiler.flash.types.FILLSTYLEARRAY;
+import com.jpexs.decompiler.flash.types.MATRIX;
+import com.jpexs.decompiler.flash.types.RECT;
+import com.jpexs.decompiler.flash.types.RGB;
+import com.jpexs.decompiler.flash.types.SHAPEWITHSTYLE;
+import com.jpexs.decompiler.flash.types.shaperecords.EndShapeRecord;
+import com.jpexs.decompiler.flash.types.shaperecords.StraightEdgeRecord;
+import com.jpexs.decompiler.flash.types.shaperecords.StyleChangeRecord;
 import com.jpexs.helpers.ByteArrayRange;
 import java.util.Arrays;
 import java.util.List;
@@ -54,6 +64,80 @@ public class MergeDuplicateTagsTest {
         child.placeFlagHasCharacter = true;
         child.depth = 1;
         child.characterId = childCharacterId;
+        sprite.addTag(child);
+        sprite.addTag(new ShowFrameTag(swf));
+        swf.addTag(sprite);
+        return sprite;
+    }
+
+    private static void edge(SHAPEWITHSTYLE shapes, int deltaX, int deltaY) {
+        StraightEdgeRecord edge = new StraightEdgeRecord();
+        if (deltaX == 0) {
+            edge.vertLineFlag = true;
+            edge.deltaY = deltaY;
+        } else if (deltaY == 0) {
+            edge.vertLineFlag = false;
+            edge.deltaX = deltaX;
+        } else {
+            edge.generalLineFlag = true;
+            edge.deltaX = deltaX;
+            edge.deltaY = deltaY;
+        }
+        shapes.shapeRecords.add(edge);
+    }
+
+    private static DefineShapeTag square(SWF swf, int characterId, int size, boolean startAtTop) {
+        DefineShapeTag shape = new DefineShapeTag(swf);
+        shape.shapeId = characterId;
+        int half = size / 2;
+        shape.shapeBounds = new RECT(-half, half, -half, half);
+        SHAPEWITHSTYLE shapes = SHAPEWITHSTYLE.createEmpty(1);
+        FILLSTYLE fill = new FILLSTYLE();
+        fill.fillStyleType = FILLSTYLE.SOLID;
+        fill.color = new RGB(255, 255, 255);
+        FILLSTYLEARRAY fillStyles = new FILLSTYLEARRAY();
+        fillStyles.fillStyles = new FILLSTYLE[]{fill};
+        shapes.fillStyles = fillStyles;
+        shapes.shapeRecords.clear();
+        StyleChangeRecord style = new StyleChangeRecord();
+        style.stateMoveTo = true;
+        style.stateFillStyle1 = true;
+        style.fillStyle1 = 1;
+        style.moveDeltaX = startAtTop ? -half : half;
+        style.moveDeltaY = -half;
+        shapes.shapeRecords.add(style);
+        if (startAtTop) {
+            edge(shapes, 0, size);
+            edge(shapes, size, 0);
+            edge(shapes, 0, -size);
+            edge(shapes, -size, 0);
+        } else {
+            edge(shapes, 0, size);
+            edge(shapes, -size, 0);
+            edge(shapes, 0, -size);
+            edge(shapes, size, 0);
+        }
+        shapes.shapeRecords.add(new EndShapeRecord());
+        shape.shapes = shapes;
+        swf.addTag(shape);
+        return shape;
+    }
+
+    private static DefineSpriteTag singleShapeSprite(SWF swf, int characterId, int shapeId, float scale) {
+        DefineSpriteTag sprite = new DefineSpriteTag(swf);
+        sprite.spriteId = characterId;
+        sprite.frameCount = 1;
+        PlaceObject2Tag child = new PlaceObject2Tag(swf);
+        child.placeFlagHasCharacter = true;
+        child.characterId = shapeId;
+        child.depth = 1;
+        if (scale != 1) {
+            child.placeFlagHasMatrix = true;
+            child.matrix = new MATRIX();
+            child.matrix.hasScale = true;
+            child.matrix.scaleX = scale;
+            child.matrix.scaleY = scale;
+        }
         sprite.addTag(child);
         sprite.addTag(new ShowFrameTag(swf));
         swf.addTag(sprite);
@@ -195,5 +279,37 @@ public class MergeDuplicateTagsTest {
         Assert.assertEquals(groups.get(0).getDuplicateIds(), Arrays.asList(11));
         Assert.assertNull(swf.getCharacter(11));
         Assert.assertEquals(placement.getCharacterId(), 10);
+    }
+
+    @Test
+    public void mergesShapesWithDifferentStartVertex() {
+        SWF swf = new SWF();
+        square(swf, 1, 320, true);
+        square(swf, 2, 320, false);
+        swf.addTag(new ShowFrameTag(swf));
+
+        List<SWF.MergedDuplicateTagGroup> groups = swf.mergeDuplicateTags();
+        Assert.assertEquals(groups.size(), 1);
+        Assert.assertEquals(groups.get(0).getTagType(), "DefineShape");
+        Assert.assertEquals(groups.get(0).getMasterId(), 1);
+        Assert.assertEquals(groups.get(0).getDuplicateIds(), Arrays.asList(2));
+        Assert.assertNull(swf.getCharacter(2));
+    }
+
+    @Test
+    public void mergesSimpleSpritesWithEquivalentScaledShapes() {
+        SWF swf = new SWF();
+        square(swf, 1, 320, true);
+        square(swf, 2, 1240, true);
+        singleShapeSprite(swf, 10, 1, 3.875f);
+        singleShapeSprite(swf, 11, 2, 1);
+        swf.addTag(new ShowFrameTag(swf));
+
+        List<SWF.MergedDuplicateTagGroup> groups = swf.mergeDuplicateTags();
+        Assert.assertEquals(groups.size(), 1);
+        Assert.assertEquals(groups.get(0).getTagType(), "DefineSprite");
+        Assert.assertEquals(groups.get(0).getMasterId(), 10);
+        Assert.assertEquals(groups.get(0).getDuplicateIds(), Arrays.asList(11));
+        Assert.assertNull(swf.getCharacter(11));
     }
 }

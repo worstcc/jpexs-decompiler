@@ -30,6 +30,10 @@ The **worstcc** menu contains **Merge duplicate tags** below **Sort tags**. The 
 
 Tags whose `forceWriteAsLong` header attribute differs are not merged, because their tag headers would change. `DefineSprite` tags are the exception: sprites merge even when this attribute differs.
 
+Shape tags are compared by outline and styles instead of serialized records. Shapes that describe the same outline but start at a different vertex merge.
+
+A sprite with one frame and one simple placement merges with another such sprite when both show the same shape at the same size and styles. The placement matrix may differ, so a scaled small shape merges with a larger identical shape. Small translation differences are ignored.
+
 An exported character is never removed. It can serve as the master, so unexported duplicates merge into it, but it never merges into another tag.
 
 The scan repeats until no identical tags remain, because merging a character can make its parents identical. Running the command again does not change the SWF.
