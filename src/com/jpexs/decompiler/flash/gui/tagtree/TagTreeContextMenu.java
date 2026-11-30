@@ -5429,6 +5429,17 @@ public class TagTreeContextMenu extends JPopupMenu {
         return true;
     }
 
+    private Frame getTagFrame(TreeItem item) {
+        TreeItem parent = getTree().getFullModel().getParent(item);
+        if (parent instanceof Frame) {
+            return (Frame) parent;
+        }
+        if (parent instanceof FrameScript) {
+            return ((FrameScript) parent).getFrame();
+        }
+        return null;
+    }
+
     private void cloneSelected(boolean nextHighestDepth, String historyKey) {
         try (MainPanel.EditScope edit = mainPanel.beginItemEdit(historyKey, getSelectedItems())) {
             List<TreeItem> items = getSelectedNoScriptItems();
@@ -5440,7 +5451,7 @@ public class TagTreeContextMenu extends JPopupMenu {
 
             try {
                 Map<Timelined, Integer> tagInsertIndices = new IdentityHashMap<>();
-                Map<Timelined, Integer> nextDepths = new IdentityHashMap<>();
+                Map<Object, Set<Integer>> usedDepths = new IdentityHashMap<>();
                 List<Frame> frames = new ArrayList<>();
                 for (TreeItem item : items) {
                     swfs.add((SWF) item.getOpenable());
@@ -5473,13 +5484,21 @@ public class TagTreeContextMenu extends JPopupMenu {
                         copyTag.setTimelined(timelined);
 
                         if (nextHighestDepth && copyTag instanceof PlaceObjectTypeTag) {
-                            // Depth is an unsigned 16-bit value, so 65535 is the maximum.
-                            Integer nextDepth = nextDepths.get(timelined);
-                            if (nextDepth == null) {
-                                nextDepth = Math.min(timelined.getTimeline().getMaxDepth() + 1, 65535);
+                            Frame frame = getTagFrame(item);
+                            Object depthScope = frame != null ? frame : timelined;
+                            Set<Integer> depths = usedDepths.get(depthScope);
+                            if (depths == null) {
+                                depths = frame != null ? new HashSet<>(frame.layers.keySet()) : new HashSet<>();
+                                usedDepths.put(depthScope, depths);
                             }
+                            // Depth is an unsigned 16-bit value, so 65535 is the maximum.
+                            int nextDepth = ((PlaceObjectTypeTag) copyTag).getDepth() + 1;
+                            while (nextDepth < 65535 && depths.contains(nextDepth)) {
+                                nextDepth++;
+                            }
+                            nextDepth = Math.min(nextDepth, 65535);
                             ((PlaceObjectTypeTag) copyTag).setDepth(nextDepth);
-                            nextDepths.put(timelined, Math.min(nextDepth + 1, 65535));
+                            depths.add(nextDepth);
                         }
 
                         checkUniqueCharacterId(copyTag);

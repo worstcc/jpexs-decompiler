@@ -62,12 +62,12 @@ New `DefineSprite` tags created from the tag list menus get one `ShowFrame` tag 
 
 Advanced settings contain **Automatically insert frame on sprite creation** (`worstccInsertFrameOnSpriteCreation`) in the **worstcc** tab, below **Set hasEndTag to true for sprites by default**, enabled by default. Sprites created by import, symbol conversion, and BSP tools are unchanged because those actions create their own frames.
 
-## Clone with next highest depth
+## Clone with increased depth
 
-Right-click context menu on `PlaceObject` tags now offers **Clone with next highest depth**.
-It performs the same action as **Clone**, then assigns the cloned `PlaceObject` tag the next highest depth of its parent sprite (`parentTimeline.getMaxDepth() + 1`).
+Right-click context menu on `PlaceObject` tags now offers **Clone with increased depth**.
+It performs the same action as **Clone**, then assigns the cloned `PlaceObject` tag the next free depth above the selected tag in its current frame. Depths already used in that frame are skipped, so the clone sits adjacent to the selection in stacking order.
 Press `Ctrl+D` with `PlaceObject` tags selected to run the same action. The hotkey works from any pane of the main window, including the tag list, and is ignored while typing in a text field.
-When several `PlaceObject` tags are cloned at once, each clone receives the next free depth in sequence.
+When several `PlaceObject` tags are cloned at once, each clone receives the next free depth above its own source tag. Clone depths never collide with each other.
 Depth is capped at 65535, the maximum unsigned 16-bit depth value.
 
 Cloning selects the new tags in the tag list. Cloning several tags at once selects every clone.

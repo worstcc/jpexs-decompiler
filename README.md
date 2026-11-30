@@ -7,7 +7,7 @@
 - **Cleanup tag list** — removes `SoundStreamHead2` tags and duplicate `ExportAssets` tags, including inside sprites.
 - **Set hasEndTag for sprites** — sets the flag on all sprites, with a default for new sprites.
 - **Insert frame on sprite creation** — gives new sprites one `ShowFrame` frame.
-- **Clone with next highest depth** — clones `PlaceObject` tags and assigns the next free depth (`Ctrl+D`).
+- **Clone with increased depth** — clones `PlaceObject` tags and assigns the next free depth above the selection (`Ctrl+D`).
 - **Re-order depths** — renumbers sprite depths with configurable object and layer increments.
 - **BSP tools** — picks, snaps, drags, and edits Castle Crashers BSP line endpoints in the preview.
 - **castle-tools integration** — configures repository and Castle Crashers paths for BSP and sync scripts.
