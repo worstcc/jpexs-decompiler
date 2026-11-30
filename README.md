@@ -7,7 +7,7 @@
   - Merge duplicate tags
   - Cleanup tag list: removes junk tags created by Flash (`SoundStreamHead2`, duplicate `ExportAssets`)
   - Set hasEndTag for sprites
-  - Save file to game (castle-tools integration)
+  - Save file to game ([castle-tools](https://github.com/worstcc/castle-tools) integration)
   - Create BSP (castle-tools integration)
 - **BSP transforming:**
   - Transforming a BSP line shows a new box on the right pane
