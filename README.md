@@ -1,35 +1,43 @@
-# fork changes
+# Beefy JPEXS (for Castle Crashers modding)
 
-## Features
+## New features
 
-- **Sort tags** — orders tags by placement, moves unused tags to the end, and renumbers character IDs.
-- **Merge duplicate tags** — merges identical character definitions, shapes with different start vertices, and simple sprites showing the same scaled shape, while keeping exported characters from being removed.
-- **Cleanup tag list** — removes `SoundStreamHead2` tags and duplicate `ExportAssets` tags, including inside sprites.
-- **Set hasEndTag for sprites** — sets the flag on all sprites, with a default for new sprites.
-- **Insert frame on sprite creation** — gives new sprites one `ShowFrame` frame.
-- **Clone with increased depth** — clones `PlaceObject` tags and assigns the next free depth above the selection (`Ctrl+D`).
-- **Re-order depths** — renumbers sprite depths with configurable object and layer increments.
-- **BSP tools** — picks, snaps, drags, and edits Castle Crashers BSP line endpoints in the preview.
-- **castle-tools integration** — configures repository and Castle Crashers paths for BSP and sync scripts.
-- **Save file to game** — runs `syncScripts.rb` and `compile.rb` and imports the SWF into the game.
-- **Create BSP** — creates BSP files through castle-tools with save, vanilla, unbalanced, and `--brec` options.
-- **Preview background color** — stores and restores the chosen preview color.
-- **Center selection on cursor** — `Ctrl+E` centers the free-transform selection on the mouse pointer inside the preview.
-- **PauseSound tag** — decodes tag type 142 for the `castle_crashers` profile.
-- **Transform invisible objects** — transforms empty sprites through a 1×1 preview frame.
+- **worstcc tab**:
+  - Sort tags: orders & renumbers tags by placement (like Flash), separates unused tags
+  - Merge duplicate tags
+  - Cleanup tag list: removes junk tags created by Flash (`SoundStreamHead2`, duplicate `ExportAssets`)
+  - Set hasEndTag for sprites
+  - Save file to game (castle-tools integration)
+  - Create BSP (castle-tools integration)
+- **BSP transforming:**
+  - Transforming a BSP line shows a new box on the right pane
+  - Line points can be set as a pair or individually, with snapping to other lines
+  - Line points can also be set by dragging them in the preview
+  - Line point coordinates can be directly edited
+  - Line type can be changed mid-transform from available line sprites in the `swf`
+  - Transforming a BSP waypoint shows its ID
+- **Re-order depths:**
+  - Right-click menu option for sprites, renumbers objects (like Flash)
+  - Configurable depth increments, has "layer" support by inserting `DoABC` or `DoABC2` tags in the list
+- **Center selection on cursor:** `Ctrl+E` in transform mode
+- Clone with increased depth: right-click menu option for objects, with `Ctrl+D` hotkey
+- Add `Ctrl+Z` undo hotkey
+- Improve performance when transforming many objects at once
+- Editing tag attributes in editor mode doesn't require an extra click to be able to save
+- Remember chosen `swf` preview background color
+- Set `hasEndTag` to `true` and automatically inserts a frame when creating a sprite
+- Unknown tags with ID 142 (present in `PAUSE.swf`) are decoded as "PauseSound" tags
+
 
 ## Fixes
 
-- **Linux font antialiasing** — enabled by the application, so launchers no longer need the JVM flag.
-- **Native file dialogs** — uses the XDG Desktop Portal on Linux with AWT fallback.
-- **Classic menu imports** — Create tag from file items work in the classic menu.
-- **Tag list font smoothing** — applies desktop text hints in the ribbon interface.
-- **Editor Mode attributes** — Save and Cancel enable as soon as an editor opens.
-- **Preview panning** — zoomed-out scenes no longer recenter during drag.
-- **Undo hotkey** — `Ctrl+Z` restored for the main window and ignored while typing.
-- **Simple editor tag list refresh** — deleted objects leave the tag list immediately, without saving first.
-- **Large selection transform frame** — bounds replace outline geometry above 100 objects in a selection or sprite.
-- **Sprite transform without a matrix** — objects without `placeFlagHasMatrix` are transformed too.
+- Invisible objects (no bounds) can be transformed
+- Fix objects not being removed from tag list when deleted in simple editor
+- Fix objects without a matrix flag not being moved by bulk sprite transform
+- Fix preview dragging issues introduced in v26.4.0 (commit: `4ab49133749d68d972dbe2d3e8c7ddf31b5e09f2 — feat(simple editor): add shapes editor (#2777)`)
+- Fix "Create tag from file..." dialog not opening in non-ribbon interface
+- Fix font rendering on Linux
+- Better native file dialog support on Linux
 
 ---
 
