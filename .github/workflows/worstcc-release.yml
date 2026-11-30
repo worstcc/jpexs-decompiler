@@ -77,3 +77,25 @@ jobs:
             --target "${{ github.event.workflow_run.head_sha }}" \
             --title "$RELEASE_TITLE" \
             --notes-file release_notes.md
+
+      - name: Remove older worstcc releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release list \
+            --repo "$GITHUB_REPOSITORY" \
+            --limit 1000 \
+            --json tagName \
+            --jq '.[].tagName' \
+            | grep -E '^worstcc[0-9]+$' \
+            | grep -vx "$CURRENT_TAG" \
+            > old_releases.txt || true
+          while IFS= read -r old_tag; do
+            echo "Removing old release: $old_tag"
+            gh release delete "$old_tag" \
+              --repo "$GITHUB_REPOSITORY" \
+              --yes \
+              --cleanup-tag || true
+          done < old_releases.txt
