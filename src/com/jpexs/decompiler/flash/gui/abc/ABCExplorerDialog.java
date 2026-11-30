@@ -48,6 +48,7 @@ import com.jpexs.decompiler.flash.gui.FasterScrollPane;
 import com.jpexs.decompiler.flash.gui.Main;
 import com.jpexs.decompiler.flash.gui.MainPanel;
 import com.jpexs.decompiler.flash.gui.MainPanel;
+import com.jpexs.decompiler.flash.gui.SmoothTreeCellRenderer;
 import com.jpexs.decompiler.flash.gui.View;
 import com.jpexs.decompiler.flash.gui.ViewMessages;
 import com.jpexs.decompiler.flash.helpers.CodeFormatting;
@@ -115,7 +116,6 @@ import javax.swing.event.TreeSelectionListener;
 import javax.swing.plaf.basic.BasicLabelUI;
 import javax.swing.plaf.basic.BasicTreeUI;
 import javax.swing.table.DefaultTableModel;
-import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.TreeModel;
 import javax.swing.tree.TreePath;
 
@@ -2575,7 +2575,7 @@ public class ABCExplorerDialog extends AppDialog {
         }
     }
 
-    public static class ExplorerTreeCellRenderer extends DefaultTreeCellRenderer {
+    public static class ExplorerTreeCellRenderer extends SmoothTreeCellRenderer {
 
         Map<String, ImageIcon> iconCache = new HashMap<>();
         boolean semiTransparent = false;

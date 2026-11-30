@@ -115,7 +115,6 @@ import javax.swing.event.TreeSelectionListener;
 import javax.swing.plaf.basic.BasicLabelUI;
 import javax.swing.plaf.basic.BasicTreeUI;
 import javax.swing.tree.DefaultMutableTreeNode;
-import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.DefaultTreeSelectionModel;
 import javax.swing.tree.TreeCellEditor;
@@ -942,7 +941,7 @@ public class GenericTagTreePanel extends GenericTagPanel {
 
     private Tag tag;
 
-    public class MyTreeCellRenderer extends DefaultTreeCellRenderer {
+    public class MyTreeCellRenderer extends SmoothTreeCellRenderer {
 
         public MyTreeCellRenderer() {
             if (View.isOceanic()) {

@@ -122,9 +122,13 @@ Open, save, multiple selection and directory selection are supported. File filte
 
 The **File / Import / Create tag from file...** items now work in the classic menu. They are leaf menu items, like in the ribbon interface, so selecting one opens the **Select tag position** dialog.
 
-## Tag list font smoothing
+## Tree view font smoothing
 
-The tag list cell renderer installs the desktop text rendering hints before painting. Tag list text is now antialiased in the ribbon interface, where the tree uses the basic tree UI instead of the Substance tree UI.
+Tree cell renderers install the desktop text rendering hints before painting. The tag list cell renderer does this directly, and the other tree renderers extend `SmoothTreeCellRenderer`, which does the same for the **Attributes** pane, tag tree, dump tree, ABC explorer, position dialogs, depth state panel and AddScript dialogs. Their text is now antialiased in the ribbon interface, where the trees use the basic tree UI instead of the Substance tree UI.
+
+## Preview ruler font smoothing
+
+The preview ruler numbers are drawn with the desktop text rendering hints, so they are smoothed like the rest of the interface.
 
 ## Preview background color setting
 

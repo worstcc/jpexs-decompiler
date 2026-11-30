@@ -23,6 +23,7 @@ import com.jpexs.decompiler.flash.gui.AppDialog;
 import com.jpexs.decompiler.flash.gui.FasterScrollPane;
 import com.jpexs.decompiler.flash.gui.Main;
 import com.jpexs.decompiler.flash.gui.PreviewPanel;
+import com.jpexs.decompiler.flash.gui.SmoothTreeCellRenderer;
 import com.jpexs.decompiler.flash.gui.TimelinedMaker;
 import com.jpexs.decompiler.flash.gui.View;
 import com.jpexs.decompiler.flash.tags.DefineButton2Tag;
@@ -70,7 +71,6 @@ import javax.swing.event.DocumentListener;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.TreeSelectionEvent;
 import javax.swing.plaf.basic.BasicLabelUI;
-import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.TreeNode;
 import javax.swing.tree.TreePath;
 import javax.swing.tree.TreeSelectionModel;
@@ -416,7 +416,7 @@ public class AddScriptDialog extends AppDialog {
         final ImageIcon frameIcon = View.getIcon("frame16");
         final ImageIcon frameInvalidIcon = View.getIcon("frameinvalid16");
 
-        spriteFrameTree.setCellRenderer(new DefaultTreeCellRenderer() {
+        spriteFrameTree.setCellRenderer(new SmoothTreeCellRenderer() {
             {
                 if (View.isOceanic()) {
                     setUI(new BasicLabelUI());
@@ -658,7 +658,7 @@ public class AddScriptDialog extends AppDialog {
         final ImageIcon spriteIcon = View.getIcon("sprite16");
         final ImageIcon frameIcon = View.getIcon("frame16");
 
-        instanceTree.setCellRenderer(new DefaultTreeCellRenderer() {
+        instanceTree.setCellRenderer(new SmoothTreeCellRenderer() {
             {
                 if (View.isOceanic()) {
                     setUI(new BasicLabelUI());

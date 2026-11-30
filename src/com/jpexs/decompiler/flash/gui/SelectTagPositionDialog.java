@@ -51,7 +51,6 @@ import javax.swing.JTree;
 import javax.swing.event.TreeSelectionEvent;
 import javax.swing.plaf.basic.BasicLabelUI;
 import javax.swing.plaf.basic.BasicTreeUI;
-import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.TreeNode;
 import javax.swing.tree.TreePath;
 import javax.swing.tree.TreeSelectionModel;
@@ -288,7 +287,7 @@ public class SelectTagPositionDialog extends AppDialog {
         this(parent, swf, null, null, allowInsideSprites, false, newTypeName, minFrame);
     }
 
-    private static class PositionTreeCellRenderer extends DefaultTreeCellRenderer {
+    private static class PositionTreeCellRenderer extends SmoothTreeCellRenderer {
 
         private boolean selected;
 

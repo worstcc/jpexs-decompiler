@@ -20,6 +20,7 @@ import com.jpexs.decompiler.flash.IdentifiersDeobfuscation;
 import com.jpexs.decompiler.flash.abc.ScriptPack;
 import com.jpexs.decompiler.flash.gui.AppStrings;
 import com.jpexs.decompiler.flash.gui.MainPanel;
+import com.jpexs.decompiler.flash.gui.SmoothTreeCellRenderer;
 import com.jpexs.decompiler.flash.gui.TreeNodeType;
 import com.jpexs.decompiler.flash.gui.View;
 import com.jpexs.decompiler.flash.tags.CharacterSetTag;
@@ -120,14 +121,13 @@ import java.util.Set;
 import javax.swing.JLabel;
 import javax.swing.JTree;
 import javax.swing.plaf.basic.BasicLabelUI;
-import javax.swing.tree.DefaultTreeCellRenderer;
 
 /**
  * @author JPEXS
  */
 public class TagTree extends AbstractTagTree {
 
-    public static class TagTreeCellRenderer extends DefaultTreeCellRenderer {
+    public static class TagTreeCellRenderer extends SmoothTreeCellRenderer {
 
         private Font plainFont;
 

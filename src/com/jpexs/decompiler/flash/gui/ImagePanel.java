@@ -163,6 +163,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.event.MouseInputAdapter;
+import org.pushingpixels.flamingo.internal.utils.RenderingUtils;
 import org.pushingpixels.substance.api.ColorSchemeAssociationKind;
 import org.pushingpixels.substance.api.ComponentState;
 import org.pushingpixels.substance.api.DecorationAreaType;
@@ -5899,6 +5900,16 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         }
     }
 
+    private static void drawRulerString(Graphics2D g, String text, float x, float y) {
+        Graphics2D textGraphics = (Graphics2D) g.create();
+        try {
+            RenderingUtils.installDesktopHints(textGraphics);
+            textGraphics.drawString(text, x, y);
+        } finally {
+            textGraphics.dispose();
+        }
+    }
+
     private Integer getRulerFullLinePixels(double z) {
         if (z < 0.0375) {
             return null;
@@ -6261,7 +6272,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                         gp.lineTo(x + i, GUIDE_THICKNESS - (k % 2 == 0 ? smallLineLength : smallerLineLength));
                     }
 
-                    g2.drawString("" + px, (int) x + 5, GUIDE_THICKNESS - GUIDE_TEXT_OFFSET);
+                    drawRulerString(g2, "" + px, (int) x + 5, GUIDE_THICKNESS - GUIDE_TEXT_OFFSET);
                 }
                 g2.setStroke(new BasicStroke(1, BasicStroke.CAP_SQUARE, BasicStroke.JOIN_BEVEL));
                 g2.draw(gp);
@@ -6345,7 +6356,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                     AffineTransform fontTrans = new AffineTransform();
                     fontTrans.rotate(-Math.PI / 2, GUIDE_THICKNESS - GUIDE_TEXT_OFFSET, GUIDE_THICKNESS - GUIDE_TEXT_OFFSET);
                     g2.transform(fontTrans);
-                    g2.drawString(drawnString, GUIDE_THICKNESS - stringWidth - Math.round(y) - 5, GUIDE_THICKNESS - GUIDE_TEXT_OFFSET);
+                    drawRulerString(g2, drawnString, GUIDE_THICKNESS - stringWidth - Math.round(y) - 5, GUIDE_THICKNESS - GUIDE_TEXT_OFFSET);
                 }
                 g2.setTransform(origTransform);
 
