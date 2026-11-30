@@ -559,9 +559,9 @@ public class TransformPanel extends JPanel {
         bspSetPointsRow.add(bspSetPointAButton);
         bspSetPointsRow.add(bspSetPointBButton);
 
-        JPanel bspTypeLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 0));
-        bspTypeLeft.add(new JLabel(AppStrings.translate("transform.bsp.type")));
-        bspTypeLeft.add(bspTypeComboBox);
+        JPanel bspTypeLeft = new JPanel(new BorderLayout(3, 0));
+        bspTypeLeft.add(new JLabel(AppStrings.translate("transform.bsp.type")), BorderLayout.WEST);
+        bspTypeLeft.add(bspTypeComboBox, BorderLayout.CENTER);
         JPanel bspTypeRow = new JPanel(new BorderLayout());
         bspTypeRow.add(bspTypeLeft, BorderLayout.CENTER);
         bspTypeRow.add(bspWaypointIdLabel, BorderLayout.EAST);
