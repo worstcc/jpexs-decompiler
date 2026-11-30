@@ -138,11 +138,9 @@ def collect_changes(previous_tag):
     return changes
 
 
-def release_notes(base, nightly_number, tag, asset, previous_tag):
+def release_notes(tag, asset, previous_tag):
     changes = collect_changes(previous_tag)
     lines = [
-        f"Based on version {base} nightly {nightly_number}",
-        "",
         "## Downloads:",
         "",
         "| Name | File | OS |",
@@ -228,7 +226,7 @@ def main():
     if notes_path is not None:
         notes_path.write_text(
             release_notes(
-                base, nightly_number, tag, asset, previous_tag
+                tag, asset, previous_tag
             ),
             encoding="utf-8",
         )
