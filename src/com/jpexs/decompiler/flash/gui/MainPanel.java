@@ -776,6 +776,14 @@ public final class MainPanel extends JPanel implements TreeSelectionListener, Se
     }
 
     public boolean cloneWithNextHighestDepth() {
+        return cloneWithDepth(true);
+    }
+
+    public boolean cloneWithNextLowestDepth() {
+        return cloneWithDepth(false);
+    }
+
+    private boolean cloneWithDepth(boolean highest) {
         if (checkEdited()) {
             return false;
         }
@@ -791,7 +799,10 @@ public final class MainPanel extends JPanel implements TreeSelectionListener, Se
         if (tree != tagTree && tree != tagListTree) {
             return false;
         }
-        return contextPopupMenu.cloneWithNextHighestDepth(tree.getSelected());
+        if (highest) {
+            return contextPopupMenu.cloneWithNextHighestDepth(tree.getSelected());
+        }
+        return contextPopupMenu.cloneWithNextLowestDepth(tree.getSelected());
     }
 
     public void gcClipboard() {

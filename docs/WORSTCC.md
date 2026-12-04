@@ -68,10 +68,19 @@ Right-click context menu on `PlaceObject` tags now offers **Clone with increased
 It performs the same action as **Clone**, then assigns the cloned `PlaceObject` tag the next free depth above the selected tag in its current frame. Depths already used in that frame are skipped, so the clone sits adjacent to the selection in stacking order.
 Press `Ctrl+D` with `PlaceObject` tags selected to run the same action. The hotkey works from any pane of the main window, including the tag list, and is ignored while typing in a text field.
 When several `PlaceObject` tags are cloned at once, each clone receives the next free depth above its own source tag. Clone depths never collide with each other.
-Depth is capped at 65535, the maximum unsigned 16-bit depth value.
+Depth is capped at 65535, the maximum unsigned 16-bit depth value. If no free depth above a selected tag is available, nothing is cloned and an error is shown.
+
+## Clone with decreased depth
+
+Right-click context menu on `PlaceObject` tags now offers **Clone with decreased depth** below **Clone with increased depth**.
+It performs the same action as **Clone**, then assigns the cloned `PlaceObject` tag the next free depth below the selected tag in its current frame. Depths already used in that frame are skipped, so the clone sits adjacent to the selection in stacking order.
+Press `Ctrl+Shift+D` with `PlaceObject` tags selected to run the same action. The hotkey works from any pane of the main window, including the tag list, and is ignored while typing in a text field. Without a `PlaceObject` selection, `Ctrl+Shift+D` still clears the error log.
+When several `PlaceObject` tags are cloned at once, each clone receives the next free depth below its own source tag. Clone depths never collide with each other.
+Depth is capped at 1, the minimum usable depth value. If no free depth below a selected tag is available, nothing is cloned and an error is shown.
 
 Cloning selects the new tags in the tag list. Cloning several tags at once selects every clone.
-When several tags are cloned at once, all clones are placed after the original selection as one batch: `A`, `B`, `C` becomes `A`, `B`, `C`, clone of `A`, clone of `B`, clone of `C`.
+With reduced depth, clones are inserted before the original selection as one batch: `A`, `B`, `C` becomes clone of `A`, clone of `B`, clone of `C`, `A`, `B`, `C`.
+The other clone actions place all clones after the original selection as one batch: `A`, `B`, `C` becomes `A`, `B`, `C`, clone of `A`, clone of `B`, clone of `C`.
 Cloned frames are appended after the last selected frame in the same way.
 
 ## Re-order depths

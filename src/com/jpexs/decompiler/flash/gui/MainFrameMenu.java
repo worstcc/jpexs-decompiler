@@ -2509,6 +2509,10 @@ public abstract class MainFrameMenu implements MenuBuilder {
                     case KeyEvent.VK_T:
                         return searchInTextPerformed(null);
                     case KeyEvent.VK_D:
+                        if (!e.isAltDown() && !isTextInput(e.getComponent())
+                                && mainFrame.getPanel().cloneWithNextLowestDepth()) {
+                            return true;
+                        }
                         return clearLog(null);
                 }
             } else if (e.isControlDown() && !e.isShiftDown()) { //CTRL

@@ -324,6 +324,8 @@ public class TagTreeContextMenu extends JPopupMenu {
 
     private JMenuItem cloneWithNextHighestDepthMenuItem;
 
+    private JMenuItem cloneWithNextLowestDepthMenuItem;
+
     private JMenu moveTagToMenu;
 
     private JMenu moveTagToWithDependenciesMenu;
@@ -1004,6 +1006,11 @@ public class TagTreeContextMenu extends JPopupMenu {
         cloneWithNextHighestDepthMenuItem.setIcon(View.getIcon("copy16"));
         add(cloneWithNextHighestDepthMenuItem);
 
+        cloneWithNextLowestDepthMenuItem = new JMenuItem(mainPanel.translate("contextmenu.cloneWithNextLowestDepth") + " (CTRL+SHIFT+D)");
+        cloneWithNextLowestDepthMenuItem.addActionListener(this::cloneWithNextLowestDepthActionPerformed);
+        cloneWithNextLowestDepthMenuItem.setIcon(View.getIcon("copy16"));
+        add(cloneWithNextLowestDepthMenuItem);
+
         moveTagMenuItem = new JMenuItem(mainPanel.translate("contextmenu.moveTagAround"));
         moveTagMenuItem.addActionListener(this::moveTagActionPerformed);
         moveTagMenuItem.setIcon(View.getIcon("move16"));
@@ -1580,6 +1587,7 @@ public class TagTreeContextMenu extends JPopupMenu {
         removeWithDependenciesMenuItem.setVisible(canRemove && !allDoNotHaveDependencies);
         cloneMenuItem.setVisible(allSelectedIsTagOrFrame && allSelectedSameParent);
         cloneWithNextHighestDepthMenuItem.setVisible(allSelectedIsPlaceObject && allSelectedSameParent);
+        cloneWithNextLowestDepthMenuItem.setVisible(allSelectedIsPlaceObject && allSelectedSameParent);
         undoTagMenuItem.setVisible(allSelectedIsTag);
         exportSelectionMenuItem.setEnabled(hasExportableNodes); //?
         exportSubspriteAnimationMenuItem.setVisible(false);
@@ -5410,22 +5418,36 @@ public class TagTreeContextMenu extends JPopupMenu {
     }
 
     private void cloneActionPerformed(ActionEvent e) {
-        cloneSelected(false, "history.clone.item");
+        cloneSelected(0, "history.clone.item");
     }
 
     private void cloneWithNextHighestDepthActionPerformed(ActionEvent e) {
-        cloneSelected(true, "history.cloneWithNextHighestDepth.item");
+        cloneSelected(1, "history.cloneWithNextHighestDepth.item");
+    }
+
+    private void cloneWithNextLowestDepthActionPerformed(ActionEvent e) {
+        cloneSelected(-1, "history.cloneWithNextLowestDepth.item");
     }
 
     public boolean cloneWithNextHighestDepth(List<TreeItem> items) {
+        return cloneWithDepth(items, 1, cloneWithNextHighestDepthMenuItem);
+    }
+
+    public boolean cloneWithNextLowestDepth(List<TreeItem> items) {
+        return cloneWithDepth(items, -1, cloneWithNextLowestDepthMenuItem);
+    }
+
+    private boolean cloneWithDepth(List<TreeItem> items, int depthDirection, JMenuItem menuItem) {
         if (items.isEmpty()) {
             return false;
         }
         update(items, false);
-        if (!cloneWithNextHighestDepthMenuItem.isVisible()) {
+        if (!menuItem.isVisible()) {
             return false;
         }
-        cloneWithNextHighestDepthActionPerformed(null);
+        cloneSelected(depthDirection, depthDirection > 0
+                ? "history.cloneWithNextHighestDepth.item"
+                : "history.cloneWithNextLowestDepth.item");
         return true;
     }
 
@@ -5440,9 +5462,65 @@ public class TagTreeContextMenu extends JPopupMenu {
         return null;
     }
 
-    private void cloneSelected(boolean nextHighestDepth, String historyKey) {
+    private Integer findNextCloneDepth(int sourceDepth, int depthDirection, Set<Integer> usedDepths) {
+        int nextDepth = sourceDepth + depthDirection;
+        if (depthDirection > 0) {
+            while (nextDepth <= 65535) {
+                if (!usedDepths.contains(nextDepth)) {
+                    return nextDepth;
+                }
+                nextDepth++;
+            }
+        } else {
+            while (nextDepth >= 1) {
+                if (!usedDepths.contains(nextDepth)) {
+                    return nextDepth;
+                }
+                nextDepth--;
+            }
+        }
+        return null;
+    }
+
+    private Map<TreeItem, Integer> getCloneDepths(List<TreeItem> items, int depthDirection) {
+        Map<TreeItem, Integer> cloneDepths = new IdentityHashMap<>();
+        Map<Object, Set<Integer>> usedDepths = new IdentityHashMap<>();
+        for (TreeItem item : items) {
+            if (!(item instanceof PlaceObjectTypeTag)) {
+                continue;
+            }
+            Frame frame = getTagFrame(item);
+            Object depthScope = frame != null ? frame : ((Tag) item).getTimelined();
+            Set<Integer> depths = usedDepths.get(depthScope);
+            if (depths == null) {
+                depths = frame != null ? new HashSet<>(frame.layers.keySet()) : new HashSet<>();
+                usedDepths.put(depthScope, depths);
+            }
+            Integer nextDepth = findNextCloneDepth(((PlaceObjectTypeTag) item).getDepth(), depthDirection, depths);
+            if (nextDepth == null) {
+                return null;
+            }
+            cloneDepths.put(item, nextDepth);
+            depths.add(nextDepth);
+        }
+        return cloneDepths;
+    }
+
+    private void cloneSelected(int depthDirection, String historyKey) {
+        List<TreeItem> items = getSelectedNoScriptItems();
+        Map<TreeItem, Integer> cloneDepths = new IdentityHashMap<>();
+        if (depthDirection != 0) {
+            cloneDepths = getCloneDepths(items, depthDirection);
+            if (cloneDepths == null) {
+                ViewMessages.showMessageDialog(mainPanel,
+                        mainPanel.translate(depthDirection > 0
+                                ? "message.cloneWithNextHighestDepth.noDepth"
+                                : "message.cloneWithNextLowestDepth.noDepth"),
+                        AppStrings.translate("error"), JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+        }
         try (MainPanel.EditScope edit = mainPanel.beginItemEdit(historyKey, getSelectedItems())) {
-            List<TreeItem> items = getSelectedNoScriptItems();
             /* Currently useless since all selected items must have the same parent
              * but a better way to detect for parent/child selection
              * could remove that limitation */
@@ -5451,7 +5529,6 @@ public class TagTreeContextMenu extends JPopupMenu {
 
             try {
                 Map<Timelined, Integer> tagInsertIndices = new IdentityHashMap<>();
-                Map<Object, Set<Integer>> usedDepths = new IdentityHashMap<>();
                 List<Frame> frames = new ArrayList<>();
                 for (TreeItem item : items) {
                     swfs.add((SWF) item.getOpenable());
@@ -5459,9 +5536,9 @@ public class TagTreeContextMenu extends JPopupMenu {
                     if (item instanceof Tag) {
                         Tag tag = (Tag) item;
                         Timelined timelined = tag.getTimelined();
-                        int insertIndex = timelined.indexOfTag(tag) + 1;
+                        int insertIndex = timelined.indexOfTag(tag) + (depthDirection < 0 ? 0 : 1);
                         Integer prev = tagInsertIndices.get(timelined);
-                        if (prev == null || insertIndex > prev) {
+                        if (prev == null || (depthDirection < 0 ? insertIndex < prev : insertIndex > prev)) {
                             tagInsertIndices.put(timelined, insertIndex);
                         }
                     } else if (item instanceof Frame) {
@@ -5483,22 +5560,8 @@ public class TagTreeContextMenu extends JPopupMenu {
                         copyTag.setSwf((SWF) item.getOpenable(), true);
                         copyTag.setTimelined(timelined);
 
-                        if (nextHighestDepth && copyTag instanceof PlaceObjectTypeTag) {
-                            Frame frame = getTagFrame(item);
-                            Object depthScope = frame != null ? frame : timelined;
-                            Set<Integer> depths = usedDepths.get(depthScope);
-                            if (depths == null) {
-                                depths = frame != null ? new HashSet<>(frame.layers.keySet()) : new HashSet<>();
-                                usedDepths.put(depthScope, depths);
-                            }
-                            // Depth is an unsigned 16-bit value, so 65535 is the maximum.
-                            int nextDepth = ((PlaceObjectTypeTag) copyTag).getDepth() + 1;
-                            while (nextDepth < 65535 && depths.contains(nextDepth)) {
-                                nextDepth++;
-                            }
-                            nextDepth = Math.min(nextDepth, 65535);
-                            ((PlaceObjectTypeTag) copyTag).setDepth(nextDepth);
-                            depths.add(nextDepth);
+                        if (depthDirection != 0 && copyTag instanceof PlaceObjectTypeTag) {
+                            ((PlaceObjectTypeTag) copyTag).setDepth(cloneDepths.get(item));
                         }
 
                         checkUniqueCharacterId(copyTag);
