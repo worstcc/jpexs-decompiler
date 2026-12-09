@@ -139,6 +139,10 @@ Tree cell renderers install the desktop text rendering hints before painting. Th
 
 The preview ruler numbers are drawn with the desktop text rendering hints, so they are smoothed like the rest of the interface.
 
+## Resource grid font smoothing
+
+The item labels in the **Resources** view grid are drawn with the desktop text rendering hints, so the grid is smoothed in both the ribbon and classic interfaces.
+
 ## Preview background color setting
 
 The background color picked in the SWF preview or player is now stored in the advanced setting `worstccPreviewBackgroundColor` and restored on the next launch.

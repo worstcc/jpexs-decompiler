@@ -54,6 +54,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
+import org.pushingpixels.flamingo.internal.utils.RenderingUtils;
 import org.pushingpixels.substance.api.ColorSchemeAssociationKind;
 import org.pushingpixels.substance.api.ComponentState;
 import org.pushingpixels.substance.api.DecorationAreaType;
@@ -264,18 +265,26 @@ public class FolderPreviewPanel extends JPanel {
                         s += " [" + itemIndex + "]";
                     }
 
-                    g.setFont(f);
                     g.setColor(borderColor);
                     g.drawLine(x * CELL_WIDTH, y * CELL_HEIGHT + BORDER_SIZE + PREVIEW_SIZE, x * CELL_WIDTH + CELL_WIDTH, y * CELL_HEIGHT + BORDER_SIZE + PREVIEW_SIZE);
                     g.drawRect(x * CELL_WIDTH, y * CELL_HEIGHT, CELL_WIDTH, CELL_HEIGHT);
-                    g.setColor(textColor);
-                    if (selectedItems.containsKey(index)) {
-                        g.setColor(selectedTextColor);
-                    }
-                    g.drawString(s, x * CELL_WIDTH + BORDER_SIZE, y * CELL_HEIGHT + BORDER_SIZE + PREVIEW_SIZE + LABEL_HEIGHT);
+                    drawItemLabel((Graphics2D) g, s, f, selectedItems.containsKey(index) ? selectedTextColor : textColor,
+                            x * CELL_WIDTH + BORDER_SIZE, y * CELL_HEIGHT + BORDER_SIZE + PREVIEW_SIZE + LABEL_HEIGHT);
 
                 }
             }
+        }
+    }
+
+    private static void drawItemLabel(Graphics2D g, String text, Font font, Color color, int x, int y) {
+        Graphics2D textGraphics = (Graphics2D) g.create();
+        try {
+            RenderingUtils.installDesktopHints(textGraphics);
+            textGraphics.setFont(font);
+            textGraphics.setColor(color);
+            textGraphics.drawString(text, x, y);
+        } finally {
+            textGraphics.dispose();
         }
     }
 
