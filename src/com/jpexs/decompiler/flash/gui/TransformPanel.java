@@ -257,6 +257,9 @@ public class TransformPanel extends JPanel {
         JButton rotate180Button = new JButton(AppStrings.translate("transform.basic.rotate180"), View.getIcon("transformrotate18016"));
         rotate180Button.setHorizontalAlignment(SwingConstants.LEFT);
         rotate180Button.addActionListener(this::rotate180ActionPerformed);
+        JButton centerButton = new JButton(AppStrings.translate("transform.basic.center"), View.getIcon("textaligncenter16"));
+        centerButton.setHorizontalAlignment(SwingConstants.LEFT);
+        centerButton.addActionListener(this::centerActionPerformed);
         //addRow(basicPanel, 0, flipHorizontallyButton, rotate90ClockwiseButton);
         //addRow(basicPanel, 1, flipVerticallyButton, rotate90AntiClockwiseButton, rotate180Button);
         JPanel basicPanel1 = new JPanel(new FlowLayout());
@@ -267,6 +270,7 @@ public class TransformPanel extends JPanel {
         basicPanel2.add(rotate90AntiClockwiseButton);
         JPanel basicPanel3 = new JPanel(new FlowLayout());
         basicPanel3.add(rotate180Button);
+        basicPanel3.add(centerButton);
         basicPanel.add(basicPanel1);
         basicPanel.add(basicPanel2);
         basicPanel.add(basicPanel3);
@@ -1329,6 +1333,17 @@ public class TransformPanel extends JPanel {
         moveRelativeCheckBox.setSelected(false);
         moveHorizontalTextField.setText(formatDouble(convertUnit(bounds.getX(), Unit.TWIP, Unit.PX)));
         moveVerticalTextField.setText(formatDouble(convertUnit(bounds.getY(), Unit.TWIP, Unit.PX)));
+    }
+
+    static Matrix createCenterMatrix(Rectangle2D bounds) {
+        Matrix matrix = new Matrix();
+        matrix.translate(-bounds.getX(), -bounds.getY());
+        matrix.translate(-bounds.getWidth() / 2, -bounds.getHeight() / 2);
+        return matrix;
+    }
+
+    private void centerActionPerformed(ActionEvent e) {
+        imagePanel.applyTransformMatrix(createCenterMatrix(bounds));
     }
 
     private void applyMoveActionPerformed(ActionEvent e) {

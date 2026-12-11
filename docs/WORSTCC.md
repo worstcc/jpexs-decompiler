@@ -246,3 +246,9 @@ Selections of this size no longer spend seconds building outlines on every previ
 ## Sprite transform with inherited matrices
 
 Transforming a sprite from the preview now moves every object inside the sprite. An object whose `PlaceObject` tag has no matrix inherits the matrix of the previous placement at the same depth, or starts with the identity matrix when it is a new placement. The transformed matrix is stored on the tag and `placeFlagHasMatrix` is set, so the object moves with the rest of the sprite. A `RemoveObject` tag clears the inherited matrix for its depth.
+
+## Center selection at origin
+
+The **Basic** card of the transform panel now contains a **Center** button. It moves the selection so the center of its bounding box sits at the origin `(0, 0)`.
+
+This is equivalent to entering `0, 0` in the **Move** fields with **Relative** unchecked and then moving by `-(width / 2), -(height / 2)` with **Relative** checked. The button applies to the current in-progress transform like the other transform panel buttons.

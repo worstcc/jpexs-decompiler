@@ -20,7 +20,8 @@
   - Right-click menu option for sprites, renumbers objects (like Flash)
   - Configurable depth increments, has "layer" support by inserting `DoABC` or `DoABC2` tags in the list
 - **Center selection on cursor:** `Ctrl+E` in transform mode
-- Clone with increased/decreased depth: right-click menu option for objects, with hotkeys
+- **Center selection at origin:** "Center" button in the transform panel
+- **Clone with increased/decreased depth:** right-click menu option for objects, with hotkeys
 - Add `Ctrl+Z` undo hotkey
 - Improve performance when transforming many objects at once
 - Editing tag attributes in editor mode doesn't require an extra click to be able to save
