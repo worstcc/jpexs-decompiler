@@ -230,6 +230,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
@@ -5925,9 +5926,10 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
     /**
      * Sorts character tags by the first placement of their character,
      * recursively searching PlaceObject tags from the main timeline.
-     * Dependencies are placed before all of their parents. Character ids are
-     * renumbered in the same order. Tags that cannot be reached from the main
-     * timeline are placed after the reachable tags.
+     * Every character is defined in the earliest main timeline frame where it
+     * is needed. Dependencies are placed before all of their parents.
+     * Character ids are renumbered in the same order. Tags that cannot be
+     * reached from the main timeline are placed after the reachable tags.
      *
      * @param movePlaceObjects Move main timeline PlaceObject tags after their
      * dependencies
@@ -6049,6 +6051,7 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
         // Unused exported tags stay at their original position; only their dependencies are protected.
 
         moveUnusedTagsToEnd(unusedCharacters);
+        moveCharactersToEarliestFrames(exportedCharacters, unusedSet, orderedCharacters);
         if (movePlaceObjects) {
             moveMainTimelinePlaceObjectsAfterDependencies();
             sortMainTimelinePlaceObjectsByDepth();
@@ -7900,6 +7903,200 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
             if (tag instanceof DefineSpriteTag) {
                 modified |= sortCharacterTags((DefineSpriteTag) tag, ranks, visitedTimelines);
             }
+        }
+        return modified;
+    }
+
+    /**
+     * Moves every used, non-exported character to the earliest frame in which
+     * it is needed. A character is needed in the frame where it is placed on
+     * the main timeline, and in every frame where one of its parents is
+     * needed. Dependencies therefore never end up later than their parent.
+     *
+     * @param exportedCharacters Exported characters, kept at their position
+     * @param unusedCharacters Unused characters, moved by another pass
+     * @param dependencyOrder Characters in dependency-first order
+     * @return True when modified
+     */
+    private boolean moveCharactersToEarliestFrames(Set<CharacterTag> exportedCharacters, Set<CharacterTag> unusedCharacters,
+            List<CharacterTag> dependencyOrder) {
+        Map<CharacterTag, Integer> earliestFrames = new IdentityHashMap<>();
+        PriorityQueue<Map.Entry<CharacterTag, Integer>> queue = new PriorityQueue<>(
+                (a, b) -> Integer.compare(a.getValue(), b.getValue()));
+
+        int frame = 0;
+        for (Tag tag : tags) {
+            if (tag instanceof ShowFrameTag) {
+                frame++;
+                continue;
+            }
+            if (tag instanceof PlaceObjectTypeTag) {
+                int characterId = ((PlaceObjectTypeTag) tag).getCharacterId();
+                CharacterTag characterTag = characterId < 0 ? null : getCharacter(characterId);
+                if (characterTag != null && !characterTag.isImported()) {
+                    queue.add(new AbstractMap.SimpleImmutableEntry<>(characterTag, frame));
+                }
+            }
+        }
+        frame = 0;
+        for (Tag tag : tags) {
+            if (tag instanceof ShowFrameTag) {
+                frame++;
+                continue;
+            }
+            if (tag instanceof CharacterTag && exportedCharacters.contains(tag)) {
+                queue.add(new AbstractMap.SimpleImmutableEntry<>((CharacterTag) tag, frame));
+            }
+        }
+
+        while (!queue.isEmpty()) {
+            Map.Entry<CharacterTag, Integer> entry = queue.poll();
+            CharacterTag characterTag = entry.getKey();
+            if (earliestFrames.containsKey(characterTag)) {
+                continue;
+            }
+            int earliestFrame = entry.getValue();
+            earliestFrames.put(characterTag, earliestFrame);
+            for (CharacterTag dependency : getCharacterDependencies(characterTag)) {
+                if (!earliestFrames.containsKey(dependency)) {
+                    queue.add(new AbstractMap.SimpleImmutableEntry<>(dependency, earliestFrame));
+                }
+            }
+        }
+
+        Map<CharacterTag, Integer> dependencyRanks = new IdentityHashMap<>();
+        for (int i = 0; i < dependencyOrder.size(); i++) {
+            dependencyRanks.putIfAbsent(dependencyOrder.get(i), i);
+        }
+
+        Map<Tag, Integer> frameByTag = new IdentityHashMap<>();
+        frame = 0;
+        for (Tag tag : tags) {
+            frameByTag.put(tag, frame);
+            if (tag instanceof ShowFrameTag) {
+                frame++;
+            }
+        }
+
+        Map<Integer, List<CharacterTag>> charactersByFrame = new TreeMap<>();
+        Set<CharacterTag> movedCharacters = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Tag tag : tags) {
+            if (!(tag instanceof CharacterTag)) {
+                continue;
+            }
+            CharacterTag characterTag = (CharacterTag) tag;
+            if (exportedCharacters.contains(characterTag) || unusedCharacters.contains(characterTag)) {
+                continue;
+            }
+            Integer targetFrame = earliestFrames.get(characterTag);
+            if (targetFrame == null || targetFrame.equals(frameByTag.get(tag))) {
+                continue;
+            }
+            charactersByFrame.computeIfAbsent(targetFrame, key -> new ArrayList<>()).add(characterTag);
+            movedCharacters.add(characterTag);
+        }
+        if (movedCharacters.isEmpty()) {
+            return false;
+        }
+
+        for (List<CharacterTag> characters : charactersByFrame.values()) {
+            characters.sort((a, b) -> Integer.compare(
+                    dependencyRanks.getOrDefault(a, Integer.MAX_VALUE),
+                    dependencyRanks.getOrDefault(b, Integer.MAX_VALUE)));
+        }
+
+        List<Tag> remainingTags = new ArrayList<>();
+        for (Tag tag : tags) {
+            if (!movedCharacters.contains(tag)) {
+                remainingTags.add(tag);
+            }
+        }
+        List<Integer> showFrames = new ArrayList<>();
+        for (int i = 0; i < remainingTags.size(); i++) {
+            if (remainingTags.get(i) instanceof ShowFrameTag) {
+                showFrames.add(i);
+            }
+        }
+        Map<Integer, List<CharacterTag>> charactersByStart = new TreeMap<>();
+        for (Map.Entry<Integer, List<CharacterTag>> entry : charactersByFrame.entrySet()) {
+            int targetFrame = entry.getKey();
+            int start;
+            if (targetFrame <= 0) {
+                start = 0;
+            } else if (targetFrame <= showFrames.size()) {
+                start = showFrames.get(targetFrame - 1) + 1;
+            } else {
+                start = remainingTags.size();
+            }
+            charactersByStart.computeIfAbsent(start, key -> new ArrayList<>()).addAll(entry.getValue());
+        }
+
+        List<Tag> newTags = new ArrayList<>();
+        for (int i = 0; i <= remainingTags.size(); i++) {
+            List<CharacterTag> characters = charactersByStart.get(i);
+            if (characters != null) {
+                newTags.addAll(characters);
+            }
+            if (i < remainingTags.size()) {
+                newTags.add(remainingTags.get(i));
+            }
+        }
+        tags = newTags;
+        readOnlyTags = null;
+
+        sortCharacterTagsWithinFrames(exportedCharacters, unusedCharacters, dependencyRanks, charactersByFrame.keySet());
+        return true;
+    }
+
+    /**
+     * Sorts character tags within the changed frames by dependency order. This
+     * keeps dependencies before their parents when a character was moved into
+     * a frame that already contained other definitions.
+     *
+     * @param exportedCharacters Exported characters, kept at their position
+     * @param unusedCharacters Unused characters
+     * @param dependencyRanks Character ranks in dependency-first order
+     * @param frames Frames to sort
+     * @return True when modified
+     */
+    private boolean sortCharacterTagsWithinFrames(Set<CharacterTag> exportedCharacters, Set<CharacterTag> unusedCharacters,
+            Map<CharacterTag, Integer> dependencyRanks, Set<Integer> frames) {
+        boolean modified = false;
+        int start = 0;
+        int frame = 0;
+        for (int i = 0; i <= tags.size(); i++) {
+            if (i < tags.size() && !(tags.get(i) instanceof ShowFrameTag)) {
+                continue;
+            }
+            if (frames.contains(frame)) {
+                List<Integer> slots = new ArrayList<>();
+                List<CharacterTag> characters = new ArrayList<>();
+                for (int j = start; j < i; j++) {
+                    if (!(tags.get(j) instanceof CharacterTag)) {
+                        continue;
+                    }
+                    CharacterTag characterTag = (CharacterTag) tags.get(j);
+                    if (exportedCharacters.contains(characterTag) || unusedCharacters.contains(characterTag)) {
+                        continue;
+                    }
+                    slots.add(j);
+                    characters.add(characterTag);
+                }
+                characters.sort((a, b) -> Integer.compare(
+                        dependencyRanks.getOrDefault(a, Integer.MAX_VALUE),
+                        dependencyRanks.getOrDefault(b, Integer.MAX_VALUE)));
+                for (int j = 0; j < slots.size(); j++) {
+                    if (tags.get(slots.get(j)) != characters.get(j)) {
+                        tags.set(slots.get(j), characters.get(j));
+                        modified = true;
+                    }
+                }
+            }
+            start = i + 1;
+            frame++;
+        }
+        if (modified) {
+            readOnlyTags = null;
         }
         return modified;
     }
