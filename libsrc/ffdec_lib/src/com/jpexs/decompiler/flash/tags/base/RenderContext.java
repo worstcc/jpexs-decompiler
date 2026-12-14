@@ -116,6 +116,12 @@ public class RenderContext {
      * Enable handling texts.
      */
     public boolean enableTexts = true;
+
+    /**
+     * Render placed drawables at their first frame instead of advancing them
+     * with the timeline.
+     */
+    public boolean freezeSubsprites = false;
     
     /**
      * Clear display object cache.

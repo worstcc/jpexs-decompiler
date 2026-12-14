@@ -22,6 +22,8 @@
 - **Center selection on cursor:** `Ctrl+E` in transform mode
 - **Center selection at origin:** "Center" button in the transform panel
 - **Clone with increased/decreased depth:** right-click menu option for objects, with hotkeys
+- **Onionskin view**: setting to render previous frame behind current frame when editing sprites
+- **Disable subsprite animations**: setting to completely disable them (e.g. player helmet/emblem/etc. sprites)
 - Add `Ctrl+Z` undo hotkey
 - Improve performance when transforming many objects at once
 - Editing tag attributes in editor mode doesn't require an extra click to be able to save

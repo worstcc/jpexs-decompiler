@@ -179,6 +179,8 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
     private static final Logger logger = Logger.getLogger(ImagePanel.class.getName());
 
+    private static final float ONION_SKIN_OPACITY = 0.35f;
+
     private final List<MediaDisplayListener> listeners = new ArrayList<>();
 
     private final List<Runnable> textChangedListeners = new ArrayList<>();
@@ -242,6 +244,8 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
     private TextTag newTextTag;
 
     private boolean showObjectsUnderCursor;
+
+    private boolean onionSkin = false;
 
     private boolean altSelectionEnabled = true;
 
@@ -7129,6 +7133,25 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
     }
 
     /**
+     * Shows the previous frame of the current timeline as a flat, translucent
+     * underlay. The underlay is rendered into the preview image only, so it
+     * stays outside hit-testing and cannot be selected or transformed.
+     *
+     * @param onionSkin Whether the previous frame should be visible
+     */
+    public synchronized void setOnionSkin(boolean onionSkin) {
+        if (this.onionSkin == onionSkin) {
+            return;
+        }
+        this.onionSkin = onionSkin;
+        redraw();
+    }
+
+    public synchronized boolean isOnionSkin() {
+        return onionSkin;
+    }
+
+    /**
      * Enables selecting and navigating to the display object under the cursor
      * with Alt+click.
      *
@@ -7611,7 +7634,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
     private static SerializableImage getFrame(Rectangle realRect, RECT rect, ExportRectangle viewRect, SWF swf, int frame, int time, Timelined drawable, RenderContext renderContext, List<Integer> selectedDepths, Integer isolatedDepth, boolean doFreeTransform, double zoom, Reference<Point2D> registrationPointRef, Reference<Rectangle2D> boundsRef, Matrix transform, Matrix temporaryMatrix, Matrix newMatrix, boolean selectionMode,
             List<Timelined> parentTimelineds, List<Integer> parentDepths, List<Integer> parentFrames,
-            Matrix parentMatrix, Function<Timelined, Set<Integer>> hiddenDepths
+            Matrix parentMatrix, Function<Timelined, Set<Integer>> hiddenDepths, int onionSkinFrame
     ) {
         Timeline timeline = drawable.getTimeline();
         SerializableImage img;
@@ -7704,6 +7727,11 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                     ignoreDepths.add(depth);
                 }
             }
+        }
+
+        if (onionSkinFrame >= 0 && onionSkinFrame < timeline.getFrameCount()) {
+            List<Integer> onionIgnoreDepths = new ArrayList<>(hiddenDepths.apply(drawable));
+            drawOnionSkinFrame(timeline, onionSkinFrame, image, parentMatrix, m, zoom, viewRect, !Configuration.disableBitmapSmoothing.get(), onionIgnoreDepths, aaScale);
         }
 
         timeline.toImage(frame, time, renderContext, image, image, false, parentMatrix.preConcatenate(m), new Matrix(), parentMatrix.preConcatenate(m), null, zoom, true, viewRect, viewRect, parentMatrix.preConcatenate(m), true, Timeline.DRAW_MODE_ALL, 0, !Configuration.disableBitmapSmoothing.get(), ignoreDepths, aaScale);
@@ -7861,6 +7889,29 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
          }*/
         //}
         return img;
+    }
+
+    /**
+     * Renders a previous frame into a separate transparent image and composites
+     * it under the current frame. A scratch render context keeps the ghost out
+     * of cursor hit-testing.
+     */
+    private static void drawOnionSkinFrame(Timeline timeline, int onionSkinFrame, SerializableImage image,
+            Matrix parentMatrix, Matrix m, double zoom, ExportRectangle viewRect, boolean canUseSmoothing,
+            List<Integer> ignoreDepths, int aaScale) {
+        SerializableImage onionImage = new SerializableImage(image.getWidth(), image.getHeight(), SerializableImage.TYPE_INT_ARGB);
+        onionImage.fillTransparent();
+        RenderContext onionContext = new RenderContext();
+        onionContext.stateUnderCursor = new ArrayList<>();
+        onionContext.freezeSubsprites = Configuration.worstccDisableSubspriteAnimations.get();
+        Matrix transformation = parentMatrix.preConcatenate(m);
+        timeline.toImage(onionSkinFrame, 0, onionContext, onionImage, onionImage, false, transformation,
+                new Matrix(), transformation, null, zoom, true, viewRect, viewRect, transformation, true,
+                Timeline.DRAW_MODE_ALL, 0, canUseSmoothing, ignoreDepths, aaScale);
+        Graphics2D g = (Graphics2D) image.getBufferedImage().getGraphics();
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, ONION_SKIN_OPACITY));
+        g.drawImage(onionImage.getBufferedImage(), 0, 0, null);
+        g.dispose();
     }
 
     static void drawRegistrationPoint(Graphics2D g2, Point2D registrationPoint) {
@@ -8058,6 +8109,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         int mouseButton;
         List<Integer> selectedDepths;
         Integer isolatedDepth;
+        boolean onionSkin;
         Zoom zoom;
         SWF swf;
 
@@ -8088,6 +8140,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                 selectedDepths = new ArrayList<>(this.selectedDepths);
             }
             isolatedDepth = this.isolatedDepth;
+            onionSkin = this.onionSkin && Configuration.worstccOnionSkin.get();
             zoom = this.zoom;
             swf = this.swf;
         }
@@ -8101,6 +8154,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         }*/
         RenderContext renderContext = new RenderContext();
         renderContext.displayObjectCache = displayObjectCache;
+        renderContext.freezeSubsprites = Configuration.worstccDisableSubspriteAnimations.get();
         if (cursorPosition != null) { // && (!doFreeTransform || transformSelectionMode)) {
             DisplayPoint touchPoint = new DisplayPoint(cursorPosition);
             if (touchPointOffset != null) {
@@ -8217,7 +8271,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                         parentFramesSnapshot = new ArrayList<>(parentFrames);
                         parentMatrixSnapshot = getParentMatrix();
                     }
-                    img = getFrame(realRect, rect, _viewRect, swf, frame, frozen ? 0 : time, rendered, renderContext, selectedDepths, isolatedDepth, doFreeTransform, zoomDouble, registrationPointRef, boundsRef, trans2, tempTrans2 == null ? null : new Matrix(tempTrans2), transform, selectionMode, parentTimelinesSnapshot, parentDepthsSnapshot, parentFramesSnapshot, parentMatrixSnapshot, hiddenDepths);
+                    img = getFrame(realRect, rect, _viewRect, swf, frame, frozen || Configuration.worstccDisableSubspriteAnimations.get() ? 0 : time, rendered, renderContext, selectedDepths, isolatedDepth, doFreeTransform, zoomDouble, registrationPointRef, boundsRef, trans2, tempTrans2 == null ? null : new Matrix(tempTrans2), transform, selectionMode, parentTimelinesSnapshot, parentDepthsSnapshot, parentFramesSnapshot, parentMatrixSnapshot, hiddenDepths, onionSkin && frame > 0 ? frame - 1 : -1);
                 }
 
                 synchronized (ImagePanel.this) {
@@ -8559,6 +8613,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         guidesSwf = null;
         lda = null;
         showObjectsUnderCursor = false;
+        onionSkin = false;
         fireMediaDisplayStateChanged();
     }
 
@@ -9283,7 +9338,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
         if (timelined == null) {
             return null;
         }
-        int time = frozen ? 0 : this.time;
+        int time = frozen || Configuration.worstccDisableSubspriteAnimations.get() ? 0 : this.time;
         DepthState ds = null;
         Timeline timeline = timelined.getTimeline();
 
@@ -9577,6 +9632,7 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
                     selectedDepths.clear();
                     depthStateUnderCursor = null;
                     objectUnderCursor = false;
+                    onionSkin = false;
 
                     if (editedShape != null) {
                         zoom = new Zoom();

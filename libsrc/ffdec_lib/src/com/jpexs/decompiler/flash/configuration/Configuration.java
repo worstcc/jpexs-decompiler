@@ -1382,6 +1382,16 @@ public final class Configuration {
     @ConfigurationOrder(2)
     public static ConfigurationItem<Boolean> worstccInsertFrameOnSpriteCreation = null;
 
+    @ConfigurationDefaultBoolean(false)
+    @ConfigurationCategory("worstcc")
+    @ConfigurationOrder(6)
+    public static ConfigurationItem<Boolean> worstccDisableSubspriteAnimations = null;
+
+    @ConfigurationDefaultBoolean(false)
+    @ConfigurationCategory("worstcc")
+    @ConfigurationOrder(5)
+    public static ConfigurationItem<Boolean> worstccOnionSkin = null;
+
     private static Map<String, String> configurationDescriptions = new LinkedHashMap<>();
     private static Map<String, String> configurationTitles = new LinkedHashMap<>();
 

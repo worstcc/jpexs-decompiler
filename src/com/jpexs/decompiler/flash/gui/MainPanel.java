@@ -6728,6 +6728,7 @@ public final class MainPanel extends JPanel implements TreeSelectionListener, Se
             Frame fn = (Frame) treeItem;
             SWF swf = (SWF) fn.getOpenable();
             previewPanel.showImagePanel(fn.timeline.timelined, swf, fn.frame, true, Configuration.autoPlayPreviews.get(), !Configuration.animateSubsprites.get(), false, !Configuration.playFrameSounds.get(), true, false, true, false, true);
+            previewPanel.setImagePanelOnionSkin(true);
         } else if (treeItem instanceof ShowFrameTag) {
             SWF swf;
             if (timelinedContainer instanceof DefineSpriteTag) {

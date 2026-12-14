@@ -2857,6 +2857,7 @@ public class PreviewPanel extends JPersistentSplitPane implements TagEditorPanel
         }
         setImageTransformOperationButtonsVisible(false);
         imagePanel.setAltSelectionEnabled(true);
+        imagePanel.setOnionSkin(false);
         imagePanel.setTimelined(timelined, swf, frame, showObjectsUnderCursor, autoPlay, frozen, alwaysDisplay, muted, mutable, allowZoom, frozenButtons, canHaveRuler);
         if (canHaveRuler) {
             if (timelined instanceof Tag) {
@@ -2877,6 +2878,10 @@ public class PreviewPanel extends JPersistentSplitPane implements TagEditorPanel
         imagePlayControls.setMedia(imagePanel);
         imagePlayControls.setProgressVisible(true);
         imagePanel.setImage(image);
+    }
+
+    public void setImagePanelOnionSkin(boolean onionSkin) {
+        imagePanel.setOnionSkin(onionSkin);
     }
 
     public void showSoundPanel() {
@@ -3217,6 +3222,7 @@ public class PreviewPanel extends JPersistentSplitPane implements TagEditorPanel
 
     public void showDisplayEditTagPanel(Tag tag, int frame) {
         showCardLeft(DISPLAYEDIT_TAG_CARD);
+        displayEditImagePanel.setOnionSkin(false);
         activeEmbeddedMedia = displayEditImagePanel;
         displayEditTag = tag;
         displayEditFrame = frame;
@@ -3275,6 +3281,7 @@ public class PreviewPanel extends JPersistentSplitPane implements TagEditorPanel
 
             PlaceObjectTypeTag place = (PlaceObjectTypeTag) tag;
             displayEditImagePanel.selectDepth(place.getDepth());
+            displayEditImagePanel.setOnionSkin(tag.getTimelined() instanceof DefineSpriteTag);
             updateEffectivePlaceObjectPanel();
             setEffectivePlaceObjectVisible(readOnly || tag.isReadOnly() || !Configuration.editorMode.get());
         } else {
