@@ -256,13 +256,13 @@ This is equivalent to entering `0, 0` in the **Move** fields with **Relative** u
 
 ## Onion skin in preview
 
-The **worstcc** settings tab contains **Show previous frame (onion skin)**, off by default. When enabled, previews that show a selected frame also draw the previous frame of the same timeline as a flat, translucent underlay under the current frame. The underlay is drawn at 35% opacity.
+The **worstcc** settings tab contains **Show previous frame (onion skin)**, off by default. When enabled, previews that show a selected frame also draw the previous frame of the same timeline as a flat, translucent overlay over the current frame. The overlay is drawn at 35% opacity.
 
-The underlay appears when a `Frame` node (frame 1, frame 2, and so on) is selected directly, and when a `PlaceObject` inside a `DefineSprite` is selected.
+The overlay appears when a `Frame` node (frame 1, frame 2, and so on) is selected directly, and when a `PlaceObject` inside a `DefineSprite` is selected.
 
-The underlay is part of the rendered preview image, so it cannot be hovered, selected, or transformed. Frame 0 has no underlay because there is no previous frame. Stepping through frames in the preview moves the underlay to the frame before the displayed one.
+The overlay is part of the rendered preview image, so it cannot be hovered, selected, or transformed. It is composited above the current frame, so current-frame objects do not hide the ghost of an object that moved out from behind them. Selection outlines and transform handles stay on top of both. Frame 0 has no overlay because there is no previous frame. Stepping through frames in the preview moves the overlay to the frame before the displayed one.
 
-The underlay is not shown when a sprite or the SWF is viewed directly with the playback bar, nor for shapes, buttons, or sprites opened from within the preview.
+The overlay is not shown when a sprite or the SWF is viewed directly with the playback bar, nor for shapes, buttons, or sprites opened from within the preview.
 
 ## Disable subsprite animations
 

@@ -7729,12 +7729,12 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
             }
         }
 
+        timeline.toImage(frame, time, renderContext, image, image, false, parentMatrix.preConcatenate(m), new Matrix(), parentMatrix.preConcatenate(m), null, zoom, true, viewRect, viewRect, parentMatrix.preConcatenate(m), true, Timeline.DRAW_MODE_ALL, 0, !Configuration.disableBitmapSmoothing.get(), ignoreDepths, aaScale);
+
         if (onionSkinFrame >= 0 && onionSkinFrame < timeline.getFrameCount()) {
             List<Integer> onionIgnoreDepths = new ArrayList<>(hiddenDepths.apply(drawable));
             drawOnionSkinFrame(timeline, onionSkinFrame, image, parentMatrix, m, zoom, viewRect, !Configuration.disableBitmapSmoothing.get(), onionIgnoreDepths, aaScale);
         }
-
-        timeline.toImage(frame, time, renderContext, image, image, false, parentMatrix.preConcatenate(m), new Matrix(), parentMatrix.preConcatenate(m), null, zoom, true, viewRect, viewRect, parentMatrix.preConcatenate(m), true, Timeline.DRAW_MODE_ALL, 0, !Configuration.disableBitmapSmoothing.get(), ignoreDepths, aaScale);
 
         
         Graphics2D gg = (Graphics2D) image.getGraphics();
@@ -7893,8 +7893,8 @@ public final class ImagePanel extends JPanel implements MediaDisplay {
 
     /**
      * Renders a previous frame into a separate transparent image and composites
-     * it under the current frame. A scratch render context keeps the ghost out
-     * of cursor hit-testing.
+     * it over the current frame so current layers cannot hide the ghost. A
+     * scratch render context keeps the ghost out of cursor hit-testing.
      */
     private static void drawOnionSkinFrame(Timeline timeline, int onionSkinFrame, SerializableImage image,
             Matrix parentMatrix, Matrix m, double zoom, ExportRectangle viewRect, boolean canUseSmoothing,

@@ -54,20 +54,47 @@ public class OnionSkinTest {
         swf.frameCount = 2;
         swf.displayRect = new RECT(0, 12000, 0, 6000);
 
-        DefineShape4Tag shape = new DefineShape4Tag(swf);
-        shape.shapes.fillStyles.fillStyles = new FILLSTYLE[]{fill(Color.red)};
-        shape.shapes.lineStyles.lineStyles2 = new LINESTYLE2[]{};
-        shape.shapes.shapeRecords = new ArrayList<>();
-        rectangle(shape, 0, 0, 4000, 2400, 1, 0);
-        selection(shape);
-        shape.updateBounds();
-        swf.addTag(shape);
+        DefineShape4Tag shape = rectangleShape(swf, Color.red);
 
         DefineSpriteTag sprite = new DefineSpriteTag(swf);
         sprite.frameCount = 2;
         place(sprite, 1, shape.shapeId, 0, false);
         sprite.addTag(new ShowFrameTag(swf));
         place(sprite, 1, shape.shapeId, 8000, true);
+        sprite.addTag(new ShowFrameTag(swf));
+        swf.addTag(sprite);
+        return sprite;
+    }
+
+    private static DefineShape4Tag rectangleShape(SWF swf, Color color) {
+        DefineShape4Tag shape = new DefineShape4Tag(swf);
+        shape.shapes.fillStyles.fillStyles = new FILLSTYLE[]{fill(color)};
+        shape.shapes.lineStyles.lineStyles2 = new LINESTYLE2[]{};
+        shape.shapes.shapeRecords = new ArrayList<>();
+        rectangle(shape, 0, 0, 4000, 2400, 1, 0);
+        selection(shape);
+        shape.updateBounds();
+        swf.addTag(shape);
+        return shape;
+    }
+
+    private static DefineSpriteTag overlappingSprite() {
+        SWF swf = new SWF();
+        swf.setFileTitle("onion-skin-overlap-" + UUID.randomUUID() + ".swf");
+        swf.version = 15;
+        swf.frameRate = 24;
+        swf.frameCount = 2;
+        swf.displayRect = new RECT(0, 12000, 0, 6000);
+
+        DefineShape4Tag front = rectangleShape(swf, Color.red);
+        DefineShape4Tag back = rectangleShape(swf, Color.blue);
+
+        DefineSpriteTag sprite = new DefineSpriteTag(swf);
+        sprite.frameCount = 2;
+        place(sprite, 2, front.shapeId, 0, false);
+        place(sprite, 1, back.shapeId, 0, false);
+        sprite.addTag(new ShowFrameTag(swf));
+        place(sprite, 2, front.shapeId, 8000, true);
         sprite.addTag(new ShowFrameTag(swf));
         swf.addTag(sprite);
         return sprite;
@@ -160,6 +187,62 @@ public class OnionSkinTest {
             }
         }
         return true;
+    }
+
+    @Test
+    public void previousFrameIsVisibleAboveCurrentLayers() throws Exception {
+        if (GraphicsEnvironment.isHeadless()) {
+            throw new SkipException("ImagePanel requires a desktop graphics environment");
+        }
+        SwingUtilities.invokeAndWait(() -> {
+            AppStrings.setResourceClass(MainFrame.class);
+            boolean onionSkinSetting = Configuration.worstccOnionSkin.get();
+            Configuration.worstccOnionSkin.set(true);
+            ImagePanel panel = new ImagePanel();
+            try {
+                DefineSpriteTag sprite = overlappingSprite();
+                SWF swf = sprite.getSwf();
+                panel.setSize(800, 600);
+                panel.doLayout();
+                panel.setTimelined(sprite, swf, 1, true, true, true, true, true, false, true, true, false);
+                panel.pause();
+                draw(panel);
+                BufferedImage withoutOnion = panel.printScreen();
+                assertNotNull(withoutOnion);
+
+                panel.setOnionSkin(true);
+                draw(panel);
+                BufferedImage withOnion = panel.printScreen();
+                assertNotNull(withOnion);
+
+                int visibleGhostPixels = 0;
+                for (int y = 0; y < withoutOnion.getHeight(); y++) {
+                    for (int x = 0; x < withoutOnion.getWidth(); x++) {
+                        int off = withoutOnion.getRGB(x, y);
+                        int offAlpha = (off >>> 24) & 0xff;
+                        int offRed = (off >> 16) & 0xff;
+                        int offGreen = (off >> 8) & 0xff;
+                        int offBlue = off & 0xff;
+                        if (offAlpha == 255 && offRed == 0 && offGreen == 0 && offBlue == 255) {
+                            int on = withOnion.getRGB(x, y);
+                            int onRed = (on >> 16) & 0xff;
+                            if (onRed > 40) {
+                                visibleGhostPixels++;
+                            }
+                        }
+                    }
+                }
+
+                assertTrue(visibleGhostPixels > 1000,
+                        "The previous frame should remain visible over the current back object, but only "
+                        + visibleGhostPixels + " pixels showed the ghost");
+            } catch (Exception ex) {
+                throw new RuntimeException(ex);
+            } finally {
+                panel.clearAll();
+                Configuration.worstccOnionSkin.set(onionSkinSetting);
+            }
+        });
     }
 
     @Test
