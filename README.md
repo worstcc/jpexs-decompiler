@@ -21,7 +21,13 @@
   - Configurable depth increments, has "layer" support by inserting `DoABC` or `DoABC2` tags in the list
 - **Center selection on cursor:** `Ctrl+E` in transform mode
 - **Center selection at origin:** "Center" button in the transform panel
-- **Clone with increased/decreased depth:** right-click menu option for objects, with hotkeys
+- **Transform hotkeys:**
+  - `Ctrl+T` to enter transform mode
+  - `Ctrl+S` to save transform
+  - `Esc` to cancel transform
+- **Clone with increased/decreased depth:**
+  - Right-click menu options for objects, with hotkeys
+  - Automatically enters transform mode on the new object
 - **Onionskin view**: setting to render the previous frame over the current frame when editing sprites
 - **Disable subsprite animations**: setting to completely disable them (e.g. player helmet/emblem/etc. sprites)
 - Add `Ctrl+Z` undo hotkey

@@ -69,6 +69,7 @@ Right-click context menu on `PlaceObject` tags now offers **Clone with increased
 It performs the same action as **Clone**, then assigns the cloned `PlaceObject` tag the next free depth above the selected tag in its current frame. Depths already used in that frame are skipped, so the clone sits adjacent to the selection in stacking order.
 Press `Ctrl+D` with `PlaceObject` tags selected to run the same action. The hotkey works from any pane of the main window, including the tag list, and is ignored while typing in a text field.
 When several `PlaceObject` tags are cloned at once, each clone receives the next free depth above its own source tag. Clone depths never collide with each other.
+When only one object is cloned, the new clone automatically enters transform mode, the same as pressing **Transform** in the preview. Transform mode is skipped when several objects are cloned at once.
 Depth is capped at 65535, the maximum unsigned 16-bit depth value. If no free depth above a selected tag is available, nothing is cloned and an error is shown.
 
 ## Clone with decreased depth
@@ -77,6 +78,7 @@ Right-click context menu on `PlaceObject` tags now offers **Clone with decreased
 It performs the same action as **Clone**, then assigns the cloned `PlaceObject` tag the next free depth below the selected tag in its current frame. Depths already used in that frame are skipped, so the clone sits adjacent to the selection in stacking order.
 Press `Ctrl+Shift+D` with `PlaceObject` tags selected to run the same action. The hotkey works from any pane of the main window, including the tag list, and is ignored while typing in a text field. Without a `PlaceObject` selection, `Ctrl+Shift+D` still clears the error log.
 When several `PlaceObject` tags are cloned at once, each clone receives the next free depth below its own source tag. Clone depths never collide with each other.
+A single clone enters transform mode automatically under the same conditions as **Clone with increased depth**.
 Depth is capped at 1, the minimum usable depth value. If no free depth below a selected tag is available, nothing is cloned and an error is shown.
 
 Cloning selects the new tags in the tag list. Cloning several tags at once selects every clone.
@@ -269,3 +271,10 @@ The overlay is not shown when a sprite or the SWF is viewed directly with the pl
 ## Disable subsprite animations
 
 The **worstcc** settings tab contains **Disable subsprite animations**, off by default. When enabled, placed sprites in every preview stay frozen instead of cycling through their own timelines, even while the preview plays or the **Freeze** toggle is off. The containing timeline still advances normally, so each base frame can be authored without the helmet, emblem, shield, weapon, or other subsprite variants changing underneath.
+
+## Transform hotkeys
+
+Press `Ctrl+T` to enter transform mode when the **Transform** button is available. The hotkey works from any pane of the main window and is ignored while typing in a text field.
+In transform mode, press `Esc` to cancel the in-progress transform. This is equivalent to pressing the **Cancel** button.
+Press `Ctrl+S` to save the transform. This is equivalent to pressing the **Save** button.
+Both transform-mode hotkeys work for object transforms and character image transforms, including while focus is in the transform panel fields.

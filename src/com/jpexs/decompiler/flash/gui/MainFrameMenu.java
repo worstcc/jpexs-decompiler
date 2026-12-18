@@ -2533,6 +2533,12 @@ public abstract class MainFrameMenu implements MenuBuilder {
                             return true;
                         }
                         break;
+                    case KeyEvent.VK_T:
+                        if (!e.isAltDown() && !isTextInput(e.getComponent())
+                                && mainFrame.getPanel().startTransform()) {
+                            return true;
+                        }
+                        break;
                 }
             }
         }

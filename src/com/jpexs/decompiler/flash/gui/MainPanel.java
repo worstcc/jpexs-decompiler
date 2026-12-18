@@ -6333,6 +6333,14 @@ public final class MainPanel extends JPanel implements TreeSelectionListener, Se
         valueChanged(source, source.getSelectionPath());
     }
 
+    public void startTransformTag(Tag tag) {
+        previewPanel.startTransformTag(tag);
+    }
+
+    public boolean startTransform() {
+        return previewPanel.startTransform();
+    }
+
     private int getFrameForTreeItem(TreeItem treeItem) {
         if (treeItem == null) {
             return -1;

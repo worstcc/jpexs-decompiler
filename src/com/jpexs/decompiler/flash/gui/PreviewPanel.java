@@ -104,6 +104,8 @@ import java.awt.Point;
 import java.awt.Shape;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.GeneralPath;
@@ -133,11 +135,15 @@ import java.util.Timer;
 import java.util.TimerTask;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import javax.swing.AbstractAction;
 import javax.swing.AbstractButton;
+import javax.swing.ActionMap;
 import javax.swing.Box;
 import javax.swing.ButtonGroup;
+import javax.swing.InputMap;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -145,6 +151,7 @@ import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.JTree;
+import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
@@ -183,6 +190,8 @@ public class PreviewPanel extends JPersistentSplitPane implements TagEditorPanel
     private static final String METADATA_TAG_CARD = "METADATATAG";
 
     private static final String EMPTY_CARD = "EMPTY";
+
+    private String currentLeftCard = EMPTY_CARD;
 
     private static final String COOKIE_CARD = "COOKIE";
 
@@ -461,7 +470,53 @@ public class PreviewPanel extends JPersistentSplitPane implements TagEditorPanel
 
         showCardLeft(FLASH_VIEWER_CARD);
 
+        installTransformHotkeys();
         dividerSize = getDividerSize();
+    }
+
+    private void installTransformHotkeys() {
+        InputMap inputMap = getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
+        inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "cancelTransform");
+        inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_S, InputEvent.CTRL_DOWN_MASK), "saveTransform");
+        ActionMap actionMap = getActionMap();
+        actionMap.put("cancelTransform", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                cancelTransform();
+            }
+        });
+        actionMap.put("saveTransform", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                saveTransform();
+            }
+        });
+    }
+
+    private void cancelTransform() {
+        if (displayEditMode == EDIT_TRANSFORM && displayEditTransformScrollPane.isVisible()
+                && displayEditOperationCancelButton.isVisible()) {
+            if (displayEditOperationCancelButton.isEnabled()) {
+                cancelDisplayEditTagButtonActionPerformed(null);
+            }
+        } else if (imageTransformScrollPane.isVisible() && imageTransformCancelButton.isVisible()) {
+            if (imageTransformCancelButton.isEnabled()) {
+                cancelImageTransformButtonActionPerformed(null);
+            }
+        }
+    }
+
+    private void saveTransform() {
+        if (displayEditMode == EDIT_TRANSFORM && displayEditTransformScrollPane.isVisible()
+                && displayEditOperationSaveButton.isVisible()) {
+            if (displayEditOperationSaveButton.isEnabled()) {
+                saveDisplayEditTagButtonActionPerformed(null);
+            }
+        } else if (imageTransformScrollPane.isVisible() && imageTransformSaveButton.isVisible()) {
+            if (imageTransformSaveButton.isEnabled()) {
+                saveImageTransformButtonActionPerformed(null);
+            }
+        }
     }
 
     private JPanel createEmptyCard() {
@@ -2817,6 +2872,7 @@ public class PreviewPanel extends JPersistentSplitPane implements TagEditorPanel
     }
 
     private void showCardLeft(String card) {
+        currentLeftCard = card;
         CardLayout cl = (CardLayout) (viewerCards.getLayout());
         cl.show(viewerCards, card);
 
@@ -4546,6 +4602,27 @@ public class PreviewPanel extends JPersistentSplitPane implements TagEditorPanel
             return;
         }
         editDisplayEditTagButtonActionPerformed(null);
+    }
+
+    public boolean startTransform() {
+        if (DISPLAYEDIT_TAG_CARD.equals(currentLeftCard)
+                && displayEditTransformButton.isVisible() && displayEditTransformButton.isEnabled()) {
+            transformDisplayEditTagButtonActionPerformed(null);
+            return true;
+        }
+        if (DRAW_PREVIEW_CARD.equals(currentLeftCard)
+                && imageTransformButton.isVisible() && imageTransformButton.isEnabled()) {
+            transformImageButtonActionPerformed(null);
+            return true;
+        }
+        return false;
+    }
+
+    public void startTransformTag(Tag tag) {
+        if (displayEditTag != tag || !displayEditTransformButton.isVisible() || !displayEditTransformButton.isEnabled()) {
+            return;
+        }
+        transformDisplayEditTagButtonActionPerformed(null);
     }
 
     public void startEditMetaDataTag() {

@@ -5640,6 +5640,10 @@ public class TagTreeContextMenu extends JPopupMenu {
                     if (!clonedPaths.isEmpty()) {
                         tree.setSelectionPaths(clonedPaths.toArray(new TreePath[0]));
                         tree.scrollPathToVisible(clonedPaths.get(clonedPaths.size() - 1));
+                        if (depthDirection != 0 && clonedTags.size() == 1
+                                && clonedTags.get(0) instanceof PlaceObjectTypeTag) {
+                            mainPanel.startTransformTag(clonedTags.get(0));
+                        }
                     }
                 }
 
