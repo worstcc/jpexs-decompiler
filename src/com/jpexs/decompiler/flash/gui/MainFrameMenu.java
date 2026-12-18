@@ -1081,7 +1081,7 @@ public abstract class MainFrameMenu implements MenuBuilder {
 
     protected void saveFileToGameActionPerformed(ActionEvent evt) {
         SWF swf = mainFrame.getPanel().getCurrentSwf();
-        if (swf == null) {
+        if (swf == null || Main.isWorking()) {
             return;
         }
         if (mainFrame.getPanel().checkEdited()) {
@@ -1187,7 +1187,7 @@ public abstract class MainFrameMenu implements MenuBuilder {
 
     protected void createBspActionPerformed(ActionEvent evt) {
         SWF swf = mainFrame.getPanel().getCurrentSwf();
-        if (swf == null) {
+        if (swf == null || Main.isWorking()) {
             return;
         }
         if (mainFrame.getPanel().checkEdited()) {
@@ -2034,8 +2034,8 @@ public abstract class MainFrameMenu implements MenuBuilder {
         addMenuItem("/worstcc/cleanupTagList", translate("menu.worstcc.cleanupTagList"), "clean16", this::cleanupTagListActionPerformed, PRIORITY_TOP, null, true, null, false);
         addMenuItem("/worstcc/setHasEndTagForSprites", translate("menu.worstcc.setHasEndTagForSprites"), "apply16", this::setHasEndTagForSpritesActionPerformed, PRIORITY_TOP, null, true, null, false);
         addSeparator("/worstcc");
-        addMenuItem("/worstcc/saveFileToGame", translate("menu.worstcc.saveFileToGame"), "save16", this::saveFileToGameActionPerformed, PRIORITY_TOP, null, true, null, false);
-        addMenuItem("/worstcc/createBsp", translate("menu.worstcc.createBsp"), "export16", this::createBspActionPerformed, PRIORITY_TOP, null, true, null, false);
+        addMenuItem("/worstcc/saveFileToGame", translate("menu.worstcc.saveFileToGame"), "save16", this::saveFileToGameActionPerformed, PRIORITY_TOP, null, true, new HotKey("CTRL+SHIFT+ALT+S"), false);
+        addMenuItem("/worstcc/createBsp", translate("menu.worstcc.createBsp"), "export16", this::createBspActionPerformed, PRIORITY_TOP, null, true, new HotKey("CTRL+SHIFT+ALT+B"), false);
         finishMenu("/worstcc");
 
         setMenuChecked("/settings/autoDeobfuscation", Configuration.autoDeobfuscate.get());

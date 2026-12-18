@@ -173,6 +173,7 @@ The setting is validated when the Create BSP dialog is confirmed with **Save BSP
 ## Save file to game
 
 The **worstcc** menu contains **Save file to game** above **Create BSP**, below the separator. The item is disabled when no SWF is selected.
+Press `Ctrl+Shift+Alt+S` to run **Save file to game** from anywhere in the main window. The hotkey is ignored while no SWF is selected or a background task is running.
 
 The dialog has these options:
 
@@ -188,6 +189,7 @@ An information dialog reports that the file was imported to the game, with the d
 ## Create BSP
 
 The **worstcc** menu contains **Create BSP** below a separator under the tag tools. The item is disabled when no SWF is selected.
+Press `Ctrl+Shift+Alt+B` to run **Create BSP** from anywhere in the main window. The hotkey is ignored while no SWF is selected or a background task is running.
 
 The dialog has these options, all off or blank by default:
 
