@@ -11,6 +11,7 @@ Unused tags are moved before the `ShowFrame` tag of the last main timeline frame
 
 **Sort tags** orders character tags by their first placement. It starts at the main timeline and recursively follows `PlaceObject` tags, including the dependencies of every placed character.
 Every tag placed inside a parent is listed before that parent. Dependencies of one parent keep their first-use order inside that parent.
+Dependencies of exported and unused characters are ordered before their parents too, so a sprite never references a character with a higher ID.
 Each character is defined in the earliest main timeline frame where it is needed: the frame of its first placement, or the frame of the first parent that depends on it. A dependency is never defined in a later frame than its parent.
 Characters that are not reachable are kept after the reachable characters.
 Each frame is ordered recursively, including sprite frames, as: `FileAttributes`, `SetBackgroundColor`, `RemoveObject` (ascending depth), exported `invisObject` tags and dependencies, exported `shadow` tags and dependencies, unused exported tags and their dependencies, `DoAction`, `FrameLabel`, remaining PlaceObject/dependency tags, then `ShowFrame`.

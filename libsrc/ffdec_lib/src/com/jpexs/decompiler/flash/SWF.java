@@ -6012,13 +6012,6 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
 
     private synchronized boolean sortTagsByMainTimelineInternal(boolean movePlaceObjects, Set<Integer> usedCharacterIds) {
         Set<CharacterTag> exportedCharacters = getExportedCharacters();
-        List<CharacterTag> unusedExportCharacters = getUnusedExportCharacters();
-        Set<CharacterTag> beginningCharacters = new HashSet<>();
-        for (CharacterTag characterTag : unusedExportCharacters) {
-            List<CharacterTag> beginningDependencies = new ArrayList<>();
-            collectDependencies(characterTag, new HashSet<>(), beginningDependencies);
-            beginningCharacters.addAll(beginningDependencies);
-        }
         List<CharacterTag> priorityOrder = new ArrayList<>();
         Set<Integer> visited = new HashSet<>();
         collectPlacements(this, visited, priorityOrder);
@@ -6033,11 +6026,18 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
         }
         lastSortUnusedTagCount = unusedCharacters.size();
         Set<CharacterTag> unusedSet = new HashSet<>(unusedCharacters);
+        Map<CharacterTag, Integer> orderedRanks = new IdentityHashMap<>();
+        for (int i = 0; i < orderedCharacters.size(); i++) {
+            orderedRanks.put(orderedCharacters.get(i), i);
+        }
+        unusedCharacters.sort((a, b) -> Integer.compare(
+                orderedRanks.getOrDefault(a, Integer.MAX_VALUE),
+                orderedRanks.getOrDefault(b, Integer.MAX_VALUE)));
 
         Map<CharacterTag, Integer> ranks = new LinkedHashMap<>();
         for (int i = 0; i < orderedCharacters.size(); i++) {
             CharacterTag characterTag = orderedCharacters.get(i);
-            if (!unusedSet.contains(characterTag) && !exportedCharacters.contains(characterTag) && !beginningCharacters.contains(characterTag)) {
+            if (!unusedSet.contains(characterTag) && !exportedCharacters.contains(characterTag)) {
                 ranks.put(characterTag, i);
             }
         }
@@ -6048,7 +6048,7 @@ public final class SWF implements SWFContainerItem, Timelined, Openable {
         }
         sortCharacterTags(this, ranks);
         moveExportAssetsAfterTargets(unusedSet);
-        // Unused exported tags stay at their original position; only their dependencies are protected.
+        // Exported tags stay at their original position; their dependencies are ordered before them.
 
         moveUnusedTagsToEnd(unusedCharacters);
         moveCharactersToEarliestFrames(exportedCharacters, unusedSet, orderedCharacters);
